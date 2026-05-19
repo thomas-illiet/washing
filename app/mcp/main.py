@@ -12,7 +12,7 @@ def create_app() -> FastAPI:
     """Create a fresh FastAPI wrapper around the FastMCP HTTP app."""
     configure_uvicorn_access_log_filter({"/health"})
     mcp_app = mcp.http_app(path="/", stateless_http=True)
-    app = FastAPI(title="Metrics Collector MCP", lifespan=mcp_app.lifespan)
+    app = FastAPI(title="Washing Machine MCP", lifespan=mcp_app.lifespan)
 
     @app.middleware("http")
     async def oidc_http_middleware(request: Request, call_next):

@@ -16,7 +16,7 @@ def test_build_version_file_writes_product_metadata(tmp_path) -> None:
     project_file.write_text(
         """
         [project]
-        name = "metrics-collector"
+        name = "washing-machine"
         version = "1.2.3"
         """,
         encoding="utf-8",

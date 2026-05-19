@@ -1,1 +1,1 @@
-"""Metrics Collector application package."""
+"""Washing Machine application package."""

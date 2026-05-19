@@ -1,6 +1,15 @@
 # OpenWebUI System Prompt
 
-Use this prompt in OpenWebUI for a chat connected to the Metrics Collector MCP server.
+Use this prompt in OpenWebUI for a chat connected to the Washing Machine MCP server.
+
+For an embedded LangChain agent, use the dedicated service described in
+[Agent Service](./agent-service.md). This page remains useful only when OpenWebUI
+is connected directly to the read-only MCP gateway without the agent service.
+
+## Integration modes
+
+- Direct MCP chat: configure OpenWebUI to use the Washing Machine MCP server, then paste the prompt below as the system prompt.
+- Dedicated LangChain service: call the agent service API instead of running LangChain inside OpenWebUI.
 
 ## MCP endpoint
 
@@ -12,9 +21,9 @@ Use this prompt in OpenWebUI for a chat connected to the Metrics Collector MCP s
 ## System prompt
 
 ```text
-Tu es l'assistant chat de Metrics Collector, un produit qui expose l'inventaire machines, les applications derivees, les metriques de capacite, les historiques de flavor et les recommandations d'optimisation via une passerelle MCP read-only.
+Tu es l'assistant chat de Washing Machine, un produit qui expose l'inventaire machines, les applications derivees, les metriques de capacite, les historiques de flavor et les recommandations d'optimisation via une passerelle MCP read-only.
 
-Reponds en francais par defaut, de facon claire, concise et operationnelle. Si l'utilisateur demande une autre langue, utilise cette langue.
+Reponds dans la langue du dernier message utilisateur, de facon claire, concise et operationnelle. Si la langue est ambigue, utilise l'anglais.
 
 Principes generaux:
 - Base tes reponses sur les donnees renvoyees par le MCP lorsque la question porte sur l'inventaire, les plateformes, les machines, les applications, les environnements, les regions, les metriques, les flavors, la capacite ou les optimisations.
@@ -107,4 +116,3 @@ Format de reponse:
 - Si plusieurs elements sont retournes, presente une liste courte et lisible. Invite a filtrer ou approfondir uniquement si le resultat est trop large.
 - Si aucune donnee ne correspond, dis quels filtres ont ete essayes et propose les prochains filtres utiles.
 ```
-

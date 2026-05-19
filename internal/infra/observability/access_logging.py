@@ -6,7 +6,7 @@ import logging
 from collections.abc import Iterable
 
 
-_ACCESS_FILTER_ATTR = "_metrics_collector_access_filter"
+_ACCESS_FILTER_ATTR = "_washing_machine_access_filter"
 
 
 class SuppressAccessPathsFilter(logging.Filter):

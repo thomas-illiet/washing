@@ -518,8 +518,8 @@ def test_mcp_surface_exposes_chat_first_tools_resources_and_prompts() -> None:
         str(resource.uri)
         for resource in resources
     } == {
-        "metrics-collector://mcp/catalog",
-        "metrics-collector://optimizations/reason-codes",
+        "washing-machine://mcp/catalog",
+        "washing-machine://optimizations/reason-codes",
     }
     assert {prompt.name for prompt in prompts} == {
         "application_capacity_review",
@@ -538,8 +538,8 @@ def test_mcp_resources_and_prompts_are_readable() -> None:
 
     async def read_guidance():
         async with Client(mcp_server) as client:
-            catalog_content = await client.read_resource("metrics-collector://mcp/catalog")
-            reasons_content = await client.read_resource("metrics-collector://optimizations/reason-codes")
+            catalog_content = await client.read_resource("washing-machine://mcp/catalog")
+            reasons_content = await client.read_resource("washing-machine://optimizations/reason-codes")
             prompt = await client.get_prompt(
                 "application_capacity_review",
                 {"application_id": 1, "window_days": 7},
@@ -582,8 +582,8 @@ def test_mcp_cli_manifest_is_machine_readable() -> None:
     manifest = json.loads(result.stdout)
     assert {tool["name"] for tool in manifest["tools"]} == EXPECTED_MCP_TOOL_NAMES
     assert {resource["uri"] for resource in manifest["resources"]} == {
-        "metrics-collector://mcp/catalog",
-        "metrics-collector://optimizations/reason-codes",
+        "washing-machine://mcp/catalog",
+        "washing-machine://optimizations/reason-codes",
     }
     assert {prompt["name"] for prompt in manifest["prompts"]} == {
         "application_capacity_review",

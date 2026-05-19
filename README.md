@@ -1,4 +1,4 @@
-# Metrics Collector
+# Washing Machine
 
 Backend Python pour collecter l’inventaire machine et les métriques depuis des produits externes.
 
@@ -6,6 +6,7 @@ Le projet expose :
 
 - une API FastAPI pour administrer les plateformes, connecteurs et synchronisations
 - une passerelle MCP read-only au-dessus de l’API
+- un service agent LangChain read-only avec contrôle, réflexion bornée et streaming SSE
 - des workers Celery pour les collectes et les fan-out de tâches
 - un scheduler Beat pour les traitements périodiques
 - une stack locale avec Postgres, Redis, Keycloak, Flower, Prometheus et Grafana
@@ -43,7 +44,7 @@ docker compose run --rm migrate
 6. Démarre le reste de la stack.
 
 ```bash
-docker compose up -d api mcp worker beat flower prometheus grafana
+docker compose up -d api mcp agent worker beat flower prometheus grafana
 ```
 
 La stack locale démarre aussi Keycloak et importe automatiquement le realm `washing-machine` depuis [config/keycloak/washing-machine-realm.json](/Users/thomas-illiet/Documents/New%20project%202/config/keycloak/washing-machine-realm.json).
@@ -55,6 +56,9 @@ Le Postgres local utilise une seule base `washing_machine`, avec le schéma `app
 - Swagger : `http://localhost:8000/`
 - MCP : `http://localhost:8001/mcp`
 - MCP health : `http://localhost:8001/health`
+- Agent : `http://localhost:8002/v1/agent/chat`
+- Agent stream : `http://localhost:8002/v1/agent/chat/stream`
+- Agent health : `http://localhost:8002/health`
 - Keycloak : `http://localhost:8080`
 - Flower : `http://localhost:5555`
 - Grafana : `http://localhost:3000`
@@ -75,6 +79,8 @@ Les usernames, prénoms, noms et emails sont définis dans l’import Keycloak l
 - L’auth valide la signature, l’issuer, `exp` et `nbf`.
 - L’audience est volontairement ignorée.
 - `/health` reste public sur l’API et le MCP.
+- `/health` reste public sur le service agent.
+- Le service agent est read-only, utilise le MCP, et protège ses endpoints `/v1/agent/*` avec le rôle lecture.
 - `/metrics` reste public côté API pour Prometheus.
 - `APP_ENV=dev` expose les routes mock dans Swagger.
 - Les connecteurs placeholder peuvent être valides et retourner zéro donnée sans erreur.
@@ -93,6 +99,7 @@ Après le démarrage, tu peux vérifier :
 - un token lecture reçoit `403` sur `POST /v1/platforms`
 - un token admin peut créer une plateforme
 - `POST /mcp` sans token est refusé si `OIDC_ENABLED=true`
+- `POST /v1/agent/chat` sans token est refusé si `OIDC_ENABLED=true`
 
 ## Commandes utiles
 
@@ -108,6 +115,7 @@ Lancer les runtimes à la main :
 ```bash
 uv run uvicorn app.api.main:app --reload
 MCP_API_BASE_URL=http://localhost:8000 uv run uvicorn app.mcp.main:app --reload --port 8001
+AGENT_MCP_URL=http://localhost:8001/mcp uv run uvicorn app.agent.main:app --reload --port 8002
 uv run celery -A app.worker.celery.celery_app worker --loglevel=INFO --pool=solo
 uv run celery -A app.beat.celery.celery_app beat --loglevel=INFO
 uv run celery -A app.flower.main.celery_app flower
@@ -122,7 +130,7 @@ uv run alembic upgrade head
 Suivre les logs Docker :
 
 ```bash
-docker compose logs -f api mcp worker beat
+docker compose logs -f api mcp agent worker beat
 ```
 
 Arrêter la stack :
@@ -141,6 +149,7 @@ docker compose down -v
 
 - `app/api` : API FastAPI
 - `app/mcp` : gateway MCP read-only, avec runtime dans `core`, tools typés, resources de catalogue et prompts de guidage
+- `app/agent` : service agent LangChain read-only, contrôle/réflexion et endpoints chat/SSE
 - `app/worker` : worker Celery et tâches exécutables
 - `app/beat` : scheduler Celery Beat
 - `internal/usecases` : logique métier partagée
@@ -157,6 +166,7 @@ Le `README` racine sert d’accueil. Pour le reste, va directement dans [docs/RE
 - [Setup](./docs/setup.md) : installation locale, Docker, Python, tests, smoke checks
 - [Configuration](./docs/configuration.md) : variables d’environnement, OIDC, scheduler, observability
 - [Architecture](./docs/architecture.md) : runtimes, couches, flux métier, modèle de données
+- [Agent Service](./docs/agent-service.md) : service LangChain, contrôle, réflexion et endpoints
 - [Machine Optimizations](./docs/optimizations.md) : calcul des optimisations, statuts, endpoints et exploitation
 - [Deployment](./docs/deployment.md) : image, topologie, ordre de rollout, scaling, checklist
 - [Operations](./docs/operations.md) : migrations, logs, maintenance, troubleshooting

@@ -22,7 +22,7 @@ def _clean_env(**overrides: str) -> dict[str, str]:
     """Build a subprocess environment with only the settings this project needs."""
     env = os.environ.copy()
     env.pop("DATABASE_URL", None)
-    env["APP_NAME"] = "Metrics Collector"
+    env["APP_NAME"] = "Washing Machine"
     env["APP_ENV"] = "prod"
     env["OIDC_ENABLED"] = "false"
     env["DATABASE_ENCRYPTION_KEY"] = TEST_ENCRYPTION_KEY
@@ -42,7 +42,7 @@ def test_api_import_smoke_in_clean_subprocess() -> None:
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "Metrics Collector"
+    assert result.stdout.strip() == "Washing Machine"
 
 
 def test_mcp_import_smoke_in_clean_subprocess() -> None:
@@ -58,7 +58,23 @@ def test_mcp_import_smoke_in_clean_subprocess() -> None:
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "Metrics Collector MCP"
+    assert result.stdout.strip() == "Washing Machine MCP"
+
+
+def test_agent_import_smoke_in_clean_subprocess() -> None:
+    """A clean Python subprocess should be able to import the agent entrypoint."""
+
+    result = subprocess.run(
+        [sys.executable, "-c", "from app.agent.main import app; print(app.title)"],
+        cwd=PROJECT_ROOT,
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Washing Machine Agent"
 
 
 def test_alembic_upgrade_head_smoke_on_sqlite(tmp_path: Path) -> None:

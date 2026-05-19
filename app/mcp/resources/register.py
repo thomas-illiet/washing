@@ -1,4 +1,4 @@
-"""Read-only MCP resources describing the Metrics Collector surface."""
+"""Read-only MCP resources describing the Washing Machine surface."""
 
 import json
 
@@ -8,7 +8,7 @@ from app.mcp.core.shared import ReadOnlyResourceAnnotations
 
 
 MCP_CATALOG = {
-    "server": "Metrics Collector MCP",
+    "server": "Washing Machine MCP",
     "mode": "read_only",
     "rules": [
         "Use only read-only tools for inventory, metrics, and optimization consultation.",
@@ -124,10 +124,10 @@ def register_resources(mcp: FastMCP) -> None:
     """Register static read-only resources for MCP clients."""
 
     @mcp.resource(
-        "metrics-collector://mcp/catalog",
+        "washing-machine://mcp/catalog",
         name="mcp_catalog",
         title="MCP Catalog",
-        description="Read-only catalog of Metrics Collector MCP tools, rules, filters, and units.",
+        description="Read-only catalog of Washing Machine MCP tools, rules, filters, and units.",
         mime_type="application/json",
         annotations=ReadOnlyResourceAnnotations,
         tags={"catalog", "read-only"},
@@ -138,7 +138,7 @@ def register_resources(mcp: FastMCP) -> None:
         return _json_resource(MCP_CATALOG)
 
     @mcp.resource(
-        "metrics-collector://optimizations/reason-codes",
+        "washing-machine://optimizations/reason-codes",
         name="optimization_reason_codes",
         title="Optimization Reason Codes",
         description="Optimization statuses, actions, scope statuses, and reason-code meanings.",

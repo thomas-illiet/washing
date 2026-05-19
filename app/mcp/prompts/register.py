@@ -1,4 +1,4 @@
-"""Reusable MCP prompts for chat-first Metrics Collector workflows."""
+"""Reusable MCP prompts for chat-first Washing Machine workflows."""
 
 from fastmcp import FastMCP
 
@@ -19,7 +19,7 @@ def register_prompts(mcp: FastMCP) -> None:
 
         return "\n".join(
             [
-                "Review the application capacity posture with the Metrics Collector MCP tools.",
+                "Review the application capacity posture with the Washing Machine MCP tools.",
                 f"1. Call application_get with application_id={application_id}.",
                 f"2. Call application_stats_get with application_id={application_id} and window_days={window_days}.",
                 f"3. Call application_optimizations_get with application_id={application_id}.",

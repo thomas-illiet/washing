@@ -7,6 +7,7 @@ This page documents the main environment variables used by the application and t
 - The API, worker, and beat use [../internal/infra/config/settings.py](../internal/infra/config/settings.py).
 - Flower uses the minimal Celery settings in [../app/flower/main.py](../app/flower/main.py).
 - The MCP gateway uses [../app/mcp/config/settings.py](../app/mcp/config/settings.py).
+- The agent service uses [../app/agent/config/settings.py](../app/agent/config/settings.py).
 - OIDC auth uses [../internal/infra/auth/settings.py](../internal/infra/auth/settings.py).
 - The local Keycloak stack consumes the same `.env` file through [../docker-compose.example.yml](../docker-compose.example.yml).
 
@@ -29,13 +30,13 @@ This page documents the main environment variables used by the application and t
 
 | Variable | Default | Used by | Notes |
 | --- | --- | --- | --- |
-| `OIDC_ENABLED` | `true` in `.env.example` | API, MCP | Turns auth on or off. |
-| `OIDC_ISSUER_URL` | `http://localhost:8080/realms/washing-machine` | API, MCP | Public issuer used for token validation and Swagger endpoints. |
-| `OIDC_DISCOVERY_URL` | `http://keycloak:8080/realms/washing-machine/.well-known/openid-configuration` | API, MCP | Optional explicit discovery URL. Useful when discovery is internal but browsers must see a public issuer. |
-| `OIDC_JWKS_CACHE_TTL_SECONDS` | `300` | API, MCP | TTL for discovery and JWKS cache entries. |
-| `OIDC_ROLE_CLAIM_PATHS` | `realm_access.roles,resource_access.*.roles,roles` | API, MCP | Dotted claim paths used to extract roles, with `*` wildcard support. |
-| `OIDC_USER_ROLE_NAME` | `user` | API, MCP, Keycloak import | Read-only role label. |
-| `OIDC_ADMIN_ROLE_NAME` | `admin` | API, MCP, Keycloak import | Write/execution role label. |
+| `OIDC_ENABLED` | `true` in `.env.example` | API, MCP, agent | Turns auth on or off. |
+| `OIDC_ISSUER_URL` | `http://localhost:8080/realms/washing-machine` | API, MCP, agent | Public issuer used for token validation and Swagger endpoints. |
+| `OIDC_DISCOVERY_URL` | `http://keycloak:8080/realms/washing-machine/.well-known/openid-configuration` | API, MCP, agent | Optional explicit discovery URL. Useful when discovery is internal but browsers must see a public issuer. |
+| `OIDC_JWKS_CACHE_TTL_SECONDS` | `300` | API, MCP, agent | TTL for discovery and JWKS cache entries. |
+| `OIDC_ROLE_CLAIM_PATHS` | `realm_access.roles,resource_access.*.roles,roles` | API, MCP, agent | Dotted claim paths used to extract roles, with `*` wildcard support. |
+| `OIDC_USER_ROLE_NAME` | `user` | API, MCP, agent, Keycloak import | Read-only role label. |
+| `OIDC_ADMIN_ROLE_NAME` | `admin` | API, MCP, agent, Keycloak import | Write/execution role label. |
 | `OIDC_SWAGGER_CLIENT_ID` | `washing-machine-swagger` | API, Keycloak import | Public client used by the Swagger UI. |
 | `OIDC_SWAGGER_USE_PKCE` | `true` | API | Enables PKCE in Swagger UI. |
 | `OIDC_SWAGGER_SCOPES` | `openid profile email` | API | OAuth scopes requested by Swagger UI. |
@@ -47,6 +48,7 @@ This page documents the main environment variables used by the application and t
 - The auth layer validates signature, issuer, `exp`, and `nbf`.
 - Audience is intentionally ignored.
 - The MCP gateway only forwards the incoming `Authorization` header.
+- The agent service requires the read role on `/v1/agent/*` and forwards the caller's `Authorization` header to MCP.
 
 ## Local Keycloak settings
 
@@ -69,6 +71,30 @@ The local Compose stack points Keycloak at the same `washing_machine` PostgreSQL
 | `MCP_API_BASE_URL` | `http://api:8000` in Docker | MCP | Base URL of the product API that the MCP gateway proxies. |
 | `MCP_API_TIMEOUT_SECONDS` | `30` | MCP | Timeout for downstream API calls. |
 | `MCP_MASK_ERROR_DETAILS` | `true` | MCP | Masks unexpected FastMCP error details. Downstream product API errors are still returned as bounded public messages. |
+
+## Agent settings
+
+| Variable | Default | Used by | Notes |
+| --- | --- | --- | --- |
+| `AGENT_MCP_URL` | `http://mcp:8001/mcp` | Agent | MCP HTTP transport URL reachable from the agent runtime. |
+| `AGENT_LLM_MODEL` | `gpt-4.1-mini` | Agent | OpenAI-compatible chat model used by LangChain. |
+| `AGENT_LLM_API_KEY` | empty | Agent | LLM API key. Inject through secrets in shared environments. |
+| `AGENT_LLM_BASE_URL` | empty | Agent | Optional OpenAI-compatible base URL for a proxy or self-hosted gateway. |
+| `AGENT_LLM_TEMPERATURE` | `0` | Agent | Sampling temperature. |
+| `AGENT_LLM_TIMEOUT_SECONDS` | `30` | Agent | Timeout for LLM requests. |
+| `AGENT_RECURSION_LIMIT` | `12` | Agent | LangGraph recursion limit for the LangChain agent. |
+| `AGENT_MAX_MESSAGES` | `20` | Agent | Maximum conversation messages forwarded to the agent. |
+| `AGENT_MAX_MESSAGE_CHARS` | `12000` | Agent | Maximum characters kept per forwarded message. |
+| `AGENT_REFLECTION_ENABLED` | `true` | Agent | Includes bounded audit/reflection notes in final JSON responses. |
+| `AGENT_PROGRESS_ENABLED` | `true` | Agent | Reserved runtime flag for progress behavior. |
+| `AGENT_NAME` | `Washing Machine Agent` | Agent | Service display name. |
+
+Agent behavior notes:
+
+- the agent is read-only and uses MCP tools for product data
+- reflection is a bounded audit trail, not hidden chain-of-thought
+- `/v1/agent/chat/stream` emits Server-Sent Events for processing, reflection, token, final, and error frames
+- `AGENT_LLM_API_KEY` should never be committed with a real value
 
 ## Scheduler and batching settings
 

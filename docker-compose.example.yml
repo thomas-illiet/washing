@@ -61,6 +61,34 @@ services:
       timeout: 5s
       retries: 5
 
+  agent:
+    build: .
+    user: "1000:1000"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    command: ["uvicorn", "app.agent.main:app", "--host", "0.0.0.0", "--port", "8002"]
+    ports:
+      - "8002:8002"
+    depends_on:
+      mcp:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from urllib.request import urlopen; urlopen('http://127.0.0.1:8002/health').read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
   worker:
     build: .
     user: "1000:1000"

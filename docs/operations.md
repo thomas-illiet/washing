@@ -33,7 +33,7 @@ uv run pytest -q
 ### Tail logs in Docker
 
 ```bash
-docker compose logs -f api mcp worker beat
+docker compose logs -f api mcp agent worker beat
 ```
 
 ### Restart one runtime
@@ -43,6 +43,7 @@ docker compose restart api
 docker compose restart worker
 docker compose restart beat
 docker compose restart mcp
+docker compose restart agent
 ```
 
 ## Health and visibility
@@ -51,6 +52,7 @@ docker compose restart mcp
 
 - API: `GET /health`
 - MCP: `GET /health` on port `8001`
+- Agent: `GET /health` on port `8002`
 - Keycloak readiness: internal `/health/ready`
 
 ### Task visibility
@@ -215,6 +217,7 @@ Behavior:
 - The Swagger HTML shell remains reachable with OIDC enabled so login can start.
 - The OpenAPI JSON route itself stays protected when OIDC is enabled.
 - MCP is read-only and forwards only the caller's `Authorization` header.
+- Agent is read-only, forwards the caller's `Authorization` header to MCP, and exposes JSON plus SSE chat endpoints.
 - FastMCP clients can use an existing Bearer token directly; automatic MCP OAuth/OIDC discovery is not enabled yet.
 
 ## Suggested incident checks
@@ -223,10 +226,11 @@ Start with this order:
 
 1. verify `GET /health`
 2. verify Redis and Postgres reachability
-3. verify worker and beat logs
-4. inspect `GET /v1/worker/tasks`
-5. inspect Flower queue state
-6. verify OIDC issuer and login flow
+3. verify MCP and agent health
+4. verify worker and beat logs
+5. inspect `GET /v1/worker/tasks`
+6. inspect Flower queue state
+7. verify OIDC issuer and login flow
 
 ## Change workflow for maintainers
 

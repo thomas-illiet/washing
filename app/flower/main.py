@@ -28,7 +28,7 @@ def get_flower_celery_settings() -> FlowerCelerySettings:
 settings = get_flower_celery_settings()
 
 celery_app = Celery(
-    "metrics_collector_flower",
+    "washing_machine_flower",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
 )

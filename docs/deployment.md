@@ -17,7 +17,7 @@ The image:
 - builds a project virtualenv in `/opt/venv`
 - generates `/app/version.json` with product build metadata
 - runs as user `1000`
-- is reused for `api`, `mcp`, `worker`, `beat`, and the `migrate` job
+- is reused for `api`, `mcp`, `agent`, `worker`, `beat`, and the `migrate` job
 
 At runtime, the image uses binaries from `/opt/venv/bin` rather than invoking `uv`.
 The metadata file is written by [../scripts/build_version_file.py](../scripts/build_version_file.py), which the image build invokes after copying application files.
@@ -33,7 +33,7 @@ Example:
 docker build \
   --build-arg PRODUCT_COMMIT_ID="$(git rev-parse HEAD)" \
   --build-arg PRODUCT_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  -t metrics-collector:local .
+  -t washing-machine:local .
 ```
 
 ## Service roles
@@ -46,6 +46,7 @@ docker build \
 | `migrate` | no | One-shot Alembic migration job |
 | `api` | no | Public REST API |
 | `mcp` | no | Read-only MCP gateway |
+| `agent` | no | Dedicated LangChain agent service over MCP |
 | `worker` | no | Celery worker |
 | `beat` | no | Celery Beat scheduler |
 | `flower` | no | Celery operational UI |
@@ -60,10 +61,11 @@ Recommended rollout order:
 2. Start Keycloak if local OIDC is part of the environment
 3. Run `migrate`
 4. Start `api`
-5. Start `worker`
-6. Start `beat`
-7. Start `mcp`
-8. Start observability services
+5. Start `mcp`
+6. Start `agent`
+7. Start `worker`
+8. Start `beat`
+9. Start observability services
 
 The Compose example encodes most of this order with health checks and `depends_on`.
 
@@ -88,6 +90,7 @@ For shared environments, either:
 | --- | --- | --- |
 | `8000` | API | Public REST API and Swagger |
 | `8001` | MCP | Read-only MCP transport |
+| `8002` | Agent | LangChain agent JSON and SSE endpoints |
 | `8080` | Keycloak | Local OIDC provider |
 | `5432` | Postgres | Shared application and Keycloak database |
 | `6379` | Redis | Celery broker |
@@ -101,7 +104,7 @@ Prometheus itself stays internal to the Compose network in the example setup.
 
 - Keep `APP_ENV=prod`
 - Use managed or hardened Postgres and Redis where possible
-- Put API, MCP, and Keycloak behind TLS termination
+- Put API, MCP, agent, and Keycloak behind TLS termination
 - Do not expose Prometheus, Flower, or the Keycloak management port broadly
 - Rotate all default passwords and secrets before any shared deployment
 - Keep `DATABASE_ENCRYPTION_KEY` in a secret manager
@@ -109,11 +112,12 @@ Prometheus itself stays internal to the Compose network in the example setup.
 
 ## Scaling guidance
 
-### API and MCP
+### API, MCP, and agent
 
 - API instances can scale horizontally
 - MCP instances can scale horizontally
-- both are stateless apart from their dependency on the shared DB and OIDC provider
+- agent instances can scale horizontally
+- all three are stateless apart from dependencies on the shared DB, MCP/API, OIDC provider, and LLM provider
 
 ### Worker
 
@@ -135,12 +139,14 @@ Before rollout:
 - run migrations
 - confirm OIDC issuer and role names
 - confirm `DATABASE_ENCRYPTION_KEY`
+- confirm `AGENT_LLM_API_KEY`, `AGENT_LLM_MODEL`, and `AGENT_MCP_URL`
 
 After rollout:
 
 - check `GET /health`
 - verify Swagger login if OIDC is enabled
 - verify a read token can call one GET endpoint
+- verify a read token can call `POST /v1/agent/chat`
 - verify an admin token can trigger one manual task
 - verify worker and beat metrics are visible to Prometheus
 
@@ -150,7 +156,7 @@ Recommended sequence:
 
 1. deploy or upgrade the image
 2. run Alembic migrations first
-3. restart or roll `api`, `worker`, `beat`, and `mcp`
+3. restart or roll `api`, `mcp`, `agent`, `worker`, and `beat`
 4. verify health and one end-to-end sync path
 
 Be careful when upgrading:
@@ -163,7 +169,7 @@ Be careful when upgrading:
 
 If you move from Docker Compose to Kubernetes or another platform, preserve:
 
-- the runtime split between API, MCP, worker, and beat
+- the runtime split between API, MCP, agent, worker, and beat
 - the migration step before application traffic
 - the shared Postgres and Redis dependencies
 - the OIDC issuer reachability from both browsers and server-side discovery

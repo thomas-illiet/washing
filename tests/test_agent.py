@@ -1,0 +1,134 @@
+"""Tests for the dedicated LangChain agent service."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from app.agent.config.settings import AgentSettings, get_agent_settings
+from app.agent.core.service import AgentService
+from app.agent.core.types import ProgressCallback
+from app.agent.main import create_app
+from internal.infra.auth import clear_oidc_caches
+
+
+class FakeMessage:
+    """Minimal LangChain-like message used by agent tests."""
+
+    def __init__(self, content: str, tool_calls: list[dict[str, str]] | None = None) -> None:
+        self.content = content
+        self.tool_calls = tool_calls or []
+
+
+class FakeRunner:
+    """Fake LangChain runner for deterministic tests."""
+
+    async def ainvoke(self, _payload: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "messages": [
+                FakeMessage("", [{"name": "machine_capacity_review_get"}]),
+                FakeMessage("La machine peut recuperer 2 CPU."),
+            ]
+        }
+
+    async def astream(
+        self,
+        _payload: dict[str, Any],
+        stream_mode: str | list[str] | None = None,
+        config: dict[str, Any] | None = None,
+    ) -> AsyncIterator[tuple[FakeMessage, dict[str, str]]]:
+        yield FakeMessage("", [{"name": "machine_capacity_review_get"}]), {"langgraph_node": "model"}
+        yield FakeMessage("Capacity "), {"langgraph_node": "model"}
+        yield FakeMessage("looks good."), {"langgraph_node": "model"}
+
+
+class FakeRunnerFactory:
+    """Fake factory that records authorization forwarding."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.authorization: str | None = None
+
+    async def create(self, authorization: str | None, progress: ProgressCallback) -> FakeRunner:
+        self.calls += 1
+        self.authorization = authorization
+        await progress("Loaded fake MCP tools.")
+        return FakeRunner()
+
+
+def _settings() -> AgentSettings:
+    return AgentSettings(
+        agent_mcp_url="http://mcp.test/mcp",
+        agent_llm_model="test-model",
+        agent_llm_api_key="",
+    )
+
+
+def _client(factory: FakeRunnerFactory) -> TestClient:
+    get_agent_settings.cache_clear()
+    clear_oidc_caches()
+    service = AgentService(_settings(), runner_factory=factory)
+    return TestClient(create_app(agent_service=service))
+
+
+def test_agent_chat_returns_answer_with_controlled_reflection() -> None:
+    """The JSON endpoint should invoke the agent and expose bounded audit metadata."""
+    factory = FakeRunnerFactory()
+    client = _client(factory)
+
+    response = client.post(
+        "/v1/agent/chat",
+        json={"messages": [{"role": "user", "content": "Combien de CPU recuperer pour la machine 42 ?"}]},
+        headers={"Authorization": "Bearer user-token"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "completed"
+    assert payload["message"] == "La machine peut recuperer 2 CPU."
+    assert payload["tool_calls"] == [{"name": "machine_capacity_review_get"}]
+    assert payload["reflection"][0]["stage"] == "control"
+    assert factory.calls == 1
+    assert factory.authorization == "Bearer user-token"
+
+
+def test_agent_chat_refuses_write_or_execution_intent_before_llm() -> None:
+    """Explicit sync/run/write requests should be refused before model execution."""
+    factory = FakeRunnerFactory()
+    client = _client(factory)
+
+    response = client.post(
+        "/v1/agent/chat",
+        json={"messages": [{"role": "user", "content": "Synchronise les providers maintenant"}]},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "refused"
+    assert "read-only" in payload["message"]
+    assert payload["reflection"][0]["stage"] == "control"
+    assert factory.calls == 0
+
+
+def test_agent_stream_emits_processing_reflection_tokens_and_final() -> None:
+    """The SSE endpoint should expose processing, reflection, token, and final frames."""
+    factory = FakeRunnerFactory()
+    client = _client(factory)
+
+    response = client.post(
+        "/v1/agent/chat/stream",
+        json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
+    )
+
+    assert response.status_code == 200
+    body = response.text
+    assert "event: processing" in body
+    assert "event: reflection" in body
+    assert "event: tool" in body
+    assert "machine_capacity_review_get" in body
+    assert "event: token" in body
+    assert "Capacity " in body
+    assert "looks good." in body
+    assert "event: final" in body

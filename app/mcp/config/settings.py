@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Typed settings for the MCP HTTP gateway."""
 
-    app_name: str = "Metrics Collector"
+    app_name: str = "Washing Machine"
     mcp_api_base_url: str = "http://127.0.0.1:8000"
     mcp_api_timeout_seconds: float = Field(default=30.0, gt=0)
     mcp_mask_error_details: bool = True

@@ -35,7 +35,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def _migrate_sqlite_database(database_path: Path) -> None:
     """Create a fully migrated SQLite database through Alembic."""
     env = os.environ.copy()
-    env["APP_NAME"] = "Metrics Collector E2E"
+    env["APP_NAME"] = "Washing Machine E2E"
     env["APP_ENV"] = "prod"
     env["OIDC_ENABLED"] = "false"
     env["DATABASE_ENCRYPTION_KEY"] = TEST_ENCRYPTION_KEY
@@ -97,7 +97,7 @@ def _append_metric_window(db: Session, provider_id: int, machine_id: int, metric
 def test_machine_optimization_full_e2e_on_migrated_database(tmp_path: Path, monkeypatch) -> None:
     """Exercise optimization from migrated schema through workers and public API."""
     database_path = tmp_path / "optimizations-e2e.db"
-    monkeypatch.setenv("APP_NAME", "Metrics Collector E2E")
+    monkeypatch.setenv("APP_NAME", "Washing Machine E2E")
     monkeypatch.setenv("APP_ENV", "prod")
     monkeypatch.setenv("OIDC_ENABLED", "false")
     monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)

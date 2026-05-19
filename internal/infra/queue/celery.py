@@ -10,7 +10,7 @@ from internal.infra.queue.task_tracking import configure_celery_task_tracking
 settings = get_settings()
 
 celery_app = Celery(
-    "metrics_collector",
+    "washing_machine",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
 )

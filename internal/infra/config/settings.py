@@ -11,7 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     """Typed runtime settings for API, workers, and beat."""
-    app_name: str = "Metrics Collector"
+    app_name: str = "Washing Machine"
     app_env: Literal["dev", "test", "prod"] = "prod"
     database_url: str = "postgresql+psycopg://postgres:postgres@db:5432/washing_machine"
     database_schema: str = "app"
