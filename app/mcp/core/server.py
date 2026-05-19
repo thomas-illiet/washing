@@ -18,10 +18,10 @@ from app.mcp.tools import register_tools
 SERVER_INSTRUCTIONS = """
 Read-only chat assistant for the Metrics Collector product API.
 
-Use the application and machine tools to help users consult inventory, environments, regions,
-stats, and current optimization recommendations.
-Create, update, delete, sync, enable, disable, provider-secret, provisioner-secret, and
-worker-task actions are out of scope.
+Use the platform, application, machine, metric, flavor-history, and optimization tools to
+help users consult read-only capacity data.
+Create, update, delete, sync, run, enable, disable, recalculate, and secret-management
+actions are out of scope.
 """.strip()
 
 

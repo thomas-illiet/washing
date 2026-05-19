@@ -121,6 +121,24 @@ async def proxy_get_optional_json(
     return await proxy.get_optional_json(path, params=params, headers=forwarded_authorization_headers())
 
 
+async def list_platforms(ctx: Context, offset: int = 0, limit: int = 25) -> dict[str, Any]:
+    """Read the platform collection endpoint."""
+
+    return await proxy_get_json(ctx, "/v1/platforms", {"offset": offset, "limit": limit})
+
+
+async def get_platform(ctx: Context, platform_id: int) -> dict[str, Any]:
+    """Read one platform endpoint."""
+
+    return await proxy_get_json(ctx, f"/v1/platforms/{platform_id}")
+
+
+async def get_product_version(ctx: Context) -> dict[str, Any]:
+    """Read product version metadata."""
+
+    return await proxy_get_json(ctx, "/v1/utilities/version")
+
+
 async def list_applications(
     ctx: Context,
     q: str | None = None,
@@ -204,6 +222,36 @@ async def get_application_optimizations_summary(ctx: Context, application_id: in
     return await proxy_get_json(ctx, f"/v1/applications/{application_id}/optimizations/summary")
 
 
+async def list_application_machines(
+    ctx: Context,
+    application_id: int,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read machines represented by one application projection row."""
+
+    return await proxy_get_json(
+        ctx,
+        f"/v1/applications/{application_id}/machines",
+        {"offset": offset, "limit": limit},
+    )
+
+
+async def list_application_optimizations(
+    ctx: Context,
+    application_id: int,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read machine optimizations represented by one application projection row."""
+
+    return await proxy_get_json(
+        ctx,
+        f"/v1/applications/{application_id}/optimizations",
+        {"offset": offset, "limit": limit},
+    )
+
+
 async def list_machines(
     ctx: Context,
     q: str | None = None,
@@ -257,6 +305,115 @@ async def get_machine_current_optimization(ctx: Context, machine_id: int) -> dic
     """Read the current optimization for one machine, returning None when absent."""
 
     return await proxy_get_optional_json(ctx, f"/v1/machines/{machine_id}/optimizations")
+
+
+async def get_machine_optimization(ctx: Context, machine_id: int) -> dict[str, Any]:
+    """Read the current optimization for one machine."""
+
+    return await proxy_get_json(ctx, f"/v1/machines/{machine_id}/optimizations")
+
+
+async def list_machine_flavor_history(
+    ctx: Context,
+    machine_id: int,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read flavor history for one machine."""
+
+    return await proxy_get_json(
+        ctx,
+        f"/v1/machines/{machine_id}/flavor-history",
+        {"offset": offset, "limit": limit},
+    )
+
+
+async def list_machine_metric_history(
+    ctx: Context,
+    machine_id: int,
+    metric_type: str,
+    provider_id: int | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read metric history for one machine and one metric scope."""
+
+    return await proxy_get_json(
+        ctx,
+        f"/v1/machines/{machine_id}/metrics",
+        {
+            "type": metric_type,
+            "provider_id": provider_id,
+            "start": start,
+            "end": end,
+            "offset": offset,
+            "limit": limit,
+        },
+    )
+
+
+async def list_machine_metrics(
+    ctx: Context,
+    metric_type: str,
+    platform_id: int | None = None,
+    provider_id: int | None = None,
+    provisioner_id: int | None = None,
+    machine_id: int | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read metric samples across machines for one metric scope."""
+
+    return await proxy_get_json(
+        ctx,
+        "/v1/machines/metrics",
+        {
+            "type": metric_type,
+            "platform_id": platform_id,
+            "provider_id": provider_id,
+            "provisioner_id": provisioner_id,
+            "machine_id": machine_id,
+            "start": start,
+            "end": end,
+            "offset": offset,
+            "limit": limit,
+        },
+    )
+
+
+async def list_machine_optimizations(
+    ctx: Context,
+    platform_id: int | None = None,
+    machine_id: int | None = None,
+    application: str | None = None,
+    environment: str | None = None,
+    region: str | None = None,
+    status: str | None = None,
+    action: str | None = None,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read current machine optimizations with optional filters."""
+
+    return await proxy_get_json(
+        ctx,
+        "/v1/machines/optimizations",
+        {
+            "platform_id": platform_id,
+            "machine_id": machine_id,
+            "application": application,
+            "environment": environment,
+            "region": region,
+            "status": status,
+            "action": action,
+            "offset": offset,
+            "limit": limit,
+        },
+    )
 
 
 def _clean_query_params(params: Mapping[str, Any]) -> dict[str, Any]:

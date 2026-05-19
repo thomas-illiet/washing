@@ -27,6 +27,65 @@ from internal.infra.auth import clear_oidc_caches
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+EXPECTED_MCP_TOOL_NAMES = {
+    "platform_list",
+    "platform_get",
+    "product_version_get",
+    "application_list",
+    "application_search",
+    "application_get",
+    "application_regions_list",
+    "application_environments_list",
+    "application_machines_list",
+    "application_stats_get",
+    "application_optimizations_list",
+    "application_optimizations_get",
+    "application_capacity_review_get",
+    "application_reclaimable_capacity_get",
+    "machine_list",
+    "machine_search",
+    "machine_get",
+    "machine_find_by_name",
+    "machine_find_by_external_id",
+    "machine_identity_resolve",
+    "machine_current_capacity_get",
+    "machine_capacity_reclaimable_get",
+    "machine_flavor_history_list",
+    "machine_flavor_timeline_get",
+    "machine_metrics_list",
+    "machine_metric_history_list",
+    "machine_cpu_metric_history_list",
+    "machine_ram_metric_history_list",
+    "machine_disk_metric_history_list",
+    "machine_cpu_metric_summary_get",
+    "machine_ram_metric_summary_get",
+    "machine_disk_metric_summary_get",
+    "machine_metric_and_flavor_timeline_get",
+    "machine_latest_metrics_get",
+    "machine_optimizations_list",
+    "machine_optimization_get",
+    "machine_capacity_review_get",
+}
+
+PLATFORM_PAYLOAD = {
+    "id": 7,
+    "name": "MAIN",
+    "description": "Primary platform",
+    "extra": {},
+    "created_at": "2026-05-01T00:00:00",
+    "updated_at": "2026-05-01T00:00:00",
+}
+PLATFORM_LIST_PAYLOAD = {
+    "items": [PLATFORM_PAYLOAD],
+    "offset": 0,
+    "limit": 25,
+    "total": 1,
+}
+PRODUCT_VERSION_PAYLOAD = {
+    "commit_id": "abc123",
+    "build_date": "2026-05-01T00:00:00",
+    "version_number": "0.1.0",
+}
 APPLICATION_PAYLOAD = {
     "id": 1,
     "name": "BILLING",
@@ -146,12 +205,52 @@ MACHINE_LIST_PAYLOAD = {
     "limit": 25,
     "total": 1,
 }
+FLAVOR_HISTORY_PAYLOAD = {
+    "items": [
+        {
+            "id": 2,
+            "machine_id": 42,
+            "source_provisioner_id": 3,
+            "cpu": 4.0,
+            "ram_mb": 16384.0,
+            "disk_mb": 122880.0,
+            "changed_at": "2026-05-02T00:00:00",
+        },
+        {
+            "id": 1,
+            "machine_id": 42,
+            "source_provisioner_id": 3,
+            "cpu": 2.0,
+            "ram_mb": 8192.0,
+            "disk_mb": 122880.0,
+            "changed_at": "2026-05-01T00:00:00",
+        },
+    ],
+    "offset": 0,
+    "limit": 25,
+    "total": 2,
+}
 METRIC_PAYLOAD = {
     "id": 8,
     "provider_id": 5,
     "machine_id": 42,
     "date": "2026-05-01",
     "value": 73,
+}
+METRIC_LIST_PAYLOAD = {
+    "items": [
+        {
+            "id": 9,
+            "provider_id": 5,
+            "machine_id": 42,
+            "date": "2026-05-02",
+            "value": 91,
+        },
+        METRIC_PAYLOAD,
+    ],
+    "offset": 0,
+    "limit": 25,
+    "total": 2,
 }
 LATEST_METRICS_PAYLOAD = {"cpu": METRIC_PAYLOAD, "ram": None, "disk": None}
 OPTIMIZATION_PAYLOAD = {
@@ -191,6 +290,12 @@ OPTIMIZATION_PAYLOAD = {
     },
     "created_at": "2026-05-02T00:00:00",
     "updated_at": "2026-05-02T00:00:00",
+}
+OPTIMIZATION_LIST_PAYLOAD = {
+    "items": [OPTIMIZATION_PAYLOAD],
+    "offset": 0,
+    "limit": 25,
+    "total": 1,
 }
 
 
@@ -389,18 +494,11 @@ def test_mcp_surface_exposes_chat_first_tools_resources_and_prompts() -> None:
 
     tools, prompts, resources, templates = asyncio.run(inspect_surface())
     tool_names = {tool.name for tool in tools}
-    assert tool_names == {
-        "application_list",
-        "application_search",
-        "application_get",
-        "application_regions_list",
-        "application_environments_list",
-        "machine_list",
-        "machine_search",
-        "machine_get",
-        "application_stats_get",
-        "application_optimizations_get",
-    }
+    assert tool_names == EXPECTED_MCP_TOOL_NAMES
+    assert len(tool_names) == 37
+    assert not any("provider" in tool_name for tool_name in tool_names)
+    assert not any("provisioner" in tool_name for tool_name in tool_names)
+    assert not any("task" in tool_name for tool_name in tool_names)
     assert not {
         "discover_catalog",
         "get_application_overview",
@@ -454,6 +552,7 @@ def test_mcp_resources_and_prompts_are_readable() -> None:
 
     assert catalog["mode"] == "read_only"
     assert "application_stats_get" in catalog["tools"]["applications"]
+    assert "machine_capacity_review_get" in catalog["tools"]["machines"]
     assert reason_codes["reason_codes"]["pressure_high"]
     assert "application_stats_get" in prompt.messages[0].content.text
 
@@ -481,7 +580,7 @@ def test_mcp_cli_manifest_is_machine_readable() -> None:
 
     assert result.returncode == 0, result.stderr
     manifest = json.loads(result.stdout)
-    assert {tool["name"] for tool in manifest["tools"]} >= {"application_list", "machine_get"}
+    assert {tool["name"] for tool in manifest["tools"]} == EXPECTED_MCP_TOOL_NAMES
     assert {resource["uri"] for resource in manifest["resources"]} == {
         "metrics-collector://mcp/catalog",
         "metrics-collector://optimizations/reason-codes",
@@ -498,16 +597,43 @@ def test_mcp_tools_return_common_envelope(monkeypatch: pytest.MonkeyPatch) -> No
 
     downstream = _build_downstream_app()
     calls = [
+        ("platform_list", {}),
+        ("platform_get", {"platform_id": 7}),
+        ("product_version_get", {}),
         ("application_list", {}),
         ("application_search", {"query": "billing"}),
         ("application_get", {"application_id": 1}),
         ("application_regions_list", {}),
         ("application_environments_list", {}),
+        ("application_machines_list", {"application_id": 1}),
         ("machine_list", {}),
         ("machine_search", {"query": "billing"}),
         ("machine_get", {"machine_id": 42}),
         ("application_stats_get", {"application_id": 1, "window_days": 7}),
+        ("application_optimizations_list", {"application_id": 1}),
         ("application_optimizations_get", {"application_id": 1}),
+        ("application_capacity_review_get", {"application_id": 1}),
+        ("application_reclaimable_capacity_get", {"application_id": 1}),
+        ("machine_find_by_name", {"name": "BILLING-42"}),
+        ("machine_find_by_external_id", {"external_id": "vm-42"}),
+        ("machine_identity_resolve", {"query": "BILLING-42"}),
+        ("machine_current_capacity_get", {"machine_id": 42}),
+        ("machine_capacity_reclaimable_get", {"machine_id": 42}),
+        ("machine_flavor_history_list", {"machine_id": 42}),
+        ("machine_flavor_timeline_get", {"machine_id": 42}),
+        ("machine_metrics_list", {"metric_type": "cpu"}),
+        ("machine_metric_history_list", {"machine_id": 42, "metric_type": "cpu"}),
+        ("machine_cpu_metric_history_list", {"machine_id": 42}),
+        ("machine_ram_metric_history_list", {"machine_id": 42}),
+        ("machine_disk_metric_history_list", {"machine_id": 42}),
+        ("machine_cpu_metric_summary_get", {"machine_id": 42}),
+        ("machine_ram_metric_summary_get", {"machine_id": 42}),
+        ("machine_disk_metric_summary_get", {"machine_id": 42}),
+        ("machine_metric_and_flavor_timeline_get", {"machine_id": 42}),
+        ("machine_latest_metrics_get", {"machine_id": 42}),
+        ("machine_optimizations_list", {}),
+        ("machine_optimization_get", {"machine_id": 42}),
+        ("machine_capacity_review_get", {"machine_id": 42}),
     ]
 
     with LiveServer(downstream) as downstream_server:
@@ -583,6 +709,29 @@ def _build_downstream_app() -> FastAPI:
         )
         return await call_next(request)
 
+    @app.get("/v1/platforms")
+    async def platforms(request: Request) -> dict[str, object]:
+        """Return stable platform collection payload."""
+
+        payload = PLATFORM_LIST_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
+    @app.get("/v1/platforms/{platform_id}")
+    async def platform(platform_id: int):
+        """Return one platform or a controlled 404."""
+
+        if platform_id == 404:
+            return JSONResponse(status_code=404, content={"detail": "platform not found"})
+        return PLATFORM_PAYLOAD
+
+    @app.get("/v1/utilities/version")
+    async def product_version() -> dict[str, object]:
+        """Return stable product version metadata."""
+
+        return PRODUCT_VERSION_PAYLOAD
+
     @app.get("/v1/applications")
     async def applications(request: Request) -> dict[str, object]:
         """Return stable application collection payload."""
@@ -620,6 +769,28 @@ def _build_downstream_app() -> FastAPI:
             return JSONResponse(status_code=404, content={"detail": "application not found"})
         return APPLICATION_OPTIMIZATIONS_PAYLOAD
 
+    @app.get("/v1/applications/{application_id}/optimizations")
+    async def application_machine_optimizations(application_id: int, request: Request) -> dict[str, object]:
+        """Return stable application machine optimizations."""
+
+        if application_id == 404:
+            return JSONResponse(status_code=404, content={"detail": "application not found"})
+        payload = OPTIMIZATION_LIST_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
+    @app.get("/v1/applications/{application_id}/machines")
+    async def application_machines(application_id: int, request: Request) -> dict[str, object]:
+        """Return stable application machine collection."""
+
+        if application_id == 404:
+            return JSONResponse(status_code=404, content={"detail": "application not found"})
+        payload = MACHINE_LIST_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
     @app.get("/v1/applications/{application_id}")
     async def application(application_id: int):
         """Return one application or a controlled 404."""
@@ -635,6 +806,46 @@ def _build_downstream_app() -> FastAPI:
         """Return stable machine collection payload."""
 
         payload = MACHINE_LIST_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
+    @app.get("/v1/machines/metrics")
+    async def machine_metrics(request: Request) -> dict[str, object]:
+        """Return stable machine metric collection payload."""
+
+        payload = METRIC_LIST_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
+    @app.get("/v1/machines/optimizations")
+    async def machine_optimizations(request: Request) -> dict[str, object]:
+        """Return stable machine optimization collection payload."""
+
+        payload = OPTIMIZATION_LIST_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
+    @app.get("/v1/machines/{machine_id}/flavor-history")
+    async def machine_flavor_history(machine_id: int, request: Request) -> dict[str, object]:
+        """Return stable machine flavor history."""
+
+        if machine_id == 404:
+            return JSONResponse(status_code=404, content={"detail": "machine not found"})
+        payload = FLAVOR_HISTORY_PAYLOAD.copy()
+        payload["offset"] = int(request.query_params.get("offset", 0))
+        payload["limit"] = int(request.query_params.get("limit", 25))
+        return payload
+
+    @app.get("/v1/machines/{machine_id}/metrics")
+    async def machine_metric_history(machine_id: int, request: Request) -> dict[str, object]:
+        """Return stable machine metric history."""
+
+        if machine_id == 404:
+            return JSONResponse(status_code=404, content={"detail": "machine not found"})
+        payload = METRIC_LIST_PAYLOAD.copy()
         payload["offset"] = int(request.query_params.get("offset", 0))
         payload["limit"] = int(request.query_params.get("limit", 25))
         return payload
