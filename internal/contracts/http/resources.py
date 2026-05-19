@@ -45,6 +45,14 @@ class CronModel(ApiModel):
         return value
 
 
+# Product metadata resources.
+class ProductVersionRead(ApiModel):
+    """Product build metadata exposed by the utilities API."""
+    commit_id: str
+    build_date: datetime
+    version_number: str
+
+
 # Platform and application resources.
 class PlatformCreate(ApiModel):
     """Payload used to create a platform."""

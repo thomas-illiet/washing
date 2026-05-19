@@ -480,6 +480,14 @@ body {
   --wm-tag-image: url("/static/swagger-tag-images/tasks.png");
 }
 
+.swagger-ui .opblock-tag-section[id*="utilities"] .opblock-tag,
+.swagger-ui [data-tag="Utilities"] .opblock-tag,
+.swagger-ui .opblock-tag[data-tag="Utilities"] {
+  --wm-tag-accent: #62b7aa;
+  --wm-tag-tint: #effbf8;
+  --wm-tag-image: url("/static/swagger-tag-images/utilities.png");
+}
+
 @media (max-width: 900px) {
   .swagger-ui .information-container .info {
     grid-template-columns: 1fr;

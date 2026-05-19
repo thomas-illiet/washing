@@ -15,10 +15,25 @@ The image:
 - starts from `python:3.13-slim`
 - installs dependencies with `uv`
 - builds a project virtualenv in `/opt/venv`
+- generates `/app/version.json` with product build metadata
 - runs as user `1000`
 - is reused for `api`, `mcp`, `worker`, `beat`, and the `migrate` job
 
 At runtime, the image uses binaries from `/opt/venv/bin` rather than invoking `uv`.
+
+The API exposes this metadata at `GET /v1/utilities/version`. The build accepts:
+
+- `PRODUCT_COMMIT_ID`: Git commit identifier, defaulting to `unknown`
+- `PRODUCT_BUILD_DATE`: ISO-8601 UTC build timestamp; when omitted, the Docker build writes the current UTC time
+
+Example:
+
+```sh
+docker build \
+  --build-arg PRODUCT_COMMIT_ID="$(git rev-parse HEAD)" \
+  --build-arg PRODUCT_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -t metrics-collector:local .
+```
 
 ## Service roles
 

@@ -9,6 +9,7 @@ venv/
 Dockerfile
 docker-compose.yml
 .env
+version.json
 .data/
 celerybeat-schedule*
 .coverage

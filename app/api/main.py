@@ -16,7 +16,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import applications, health, machines, platforms, tasks
+from app.api.routes import applications, health, machines, platforms, tasks, utilities
 from app.api.routes.machines import mock_providers, mock_provisioners
 from internal.infra.auth import (
     OIDCAuthenticationError,
@@ -50,6 +50,7 @@ OPENAPI_TAGS = [
     {"name": "Machine Providers", "description": "Water inlets and metric sources."},
     {"name": "Machine Provisioners", "description": "Detergent drawers and inventory connectors."},
     {"name": "Tasks", "description": "Asynchronous porthole queue."},
+    {"name": "Utilities", "description": "Product metadata and operational helpers."},
 ]
 
 
@@ -212,6 +213,7 @@ def create_app(*, validate_database_on_startup: bool = True) -> FastAPI:
         app.include_router(mock_providers.router, prefix=API_V1_PREFIX)
         app.include_router(mock_provisioners.router, prefix=API_V1_PREFIX)
     app.include_router(tasks.router, prefix=API_V1_PREFIX)
+    app.include_router(utilities.router, prefix=API_V1_PREFIX)
     _configure_openapi_security(app)
 
     @app.get("/", include_in_schema=False)

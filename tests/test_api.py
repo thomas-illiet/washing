@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.api.routes import utilities
 from internal.domain.cron import INVALID_CRON_EXPRESSION_DETAIL
 from internal.infra.config.settings import get_settings
 from internal.infra.db.models import (
@@ -44,6 +45,7 @@ EXPECTED_OPENAPI_TAG_DESCRIPTIONS = {
     "Machine Providers": "Water inlets and metric sources.",
     "Machine Provisioners": "Detergent drawers and inventory connectors.",
     "Tasks": "Asynchronous porthole queue.",
+    "Utilities": "Product metadata and operational helpers.",
 }
 
 
@@ -101,6 +103,7 @@ def test_swagger_theme_css_is_served(client: TestClient) -> None:
     assert "--wm-bg: #f6fbfd;" in response.text
     assert "discovery.png" in response.text
     assert "machine-optimizations.png" in response.text
+    assert "utilities.png" in response.text
     scheme_container_rule = response.text.split(".swagger-ui .scheme-container {", maxsplit=1)[1].split("}", maxsplit=1)[0]
     assert "backdrop-filter" not in scheme_container_rule
 
@@ -108,6 +111,15 @@ def test_swagger_theme_css_is_served(client: TestClient) -> None:
 def test_discovery_swagger_tag_image_is_served(client: TestClient) -> None:
     """The Discovery tag artwork should be available to the Swagger theme."""
     response = client.get("/static/swagger-tag-images/discovery.png")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/png")
+    assert response.content.startswith(b"\x89PNG")
+
+
+def test_utilities_swagger_tag_image_is_served(client: TestClient) -> None:
+    """The Utilities tag artwork should be available to the Swagger theme."""
+    response = client.get("/static/swagger-tag-images/utilities.png")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("image/png")
@@ -232,6 +244,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "/v1/applications/{application_id}/optimizations" in paths
     assert "/v1/worker/tasks" in paths
     assert "/v1/worker/tasks/{task_id}" in paths
+    assert "/v1/utilities/version" in paths
     assert "Health" not in tags
     assert tags == list(EXPECTED_OPENAPI_TAG_DESCRIPTIONS)
     assert tag_descriptions == EXPECTED_OPENAPI_TAG_DESCRIPTIONS
@@ -240,6 +253,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert tags.index("Machine Optimizations") < tags.index("Machine Metrics")
     assert tags.index("Machine Metrics") < tags.index("Machine Providers")
     assert tags.index("Machine Providers") < tags.index("Machine Provisioners")
+    assert tags.index("Tasks") < tags.index("Utilities")
     assert paths["/v1/machines"]["get"]["tags"] == ["Machines"]
     assert "post" not in paths["/v1/machines"]
     assert paths["/v1/machines/{machine_id}"]["get"]["tags"] == ["Machines"]
@@ -276,6 +290,8 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert paths["/v1/applications/{application_id}/metrics/sync"]["post"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/optimizations"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/optimizations/summary"]["get"]["tags"] == ["Applications"]
+    assert paths["/v1/utilities/version"]["get"]["tags"] == ["Utilities"]
+    assert _response_schema_name(paths["/v1/utilities/version"]["get"]) == "ProductVersionRead"
     assert {param["name"] for param in paths["/v1/applications/sync"]["post"]["parameters"]} == {"type"}
     sync_responses = paths["/v1/applications/sync"]["post"]["responses"]
     assert "202" in sync_responses
@@ -344,6 +360,74 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "202" in paths["/v1/machines/provisioners/sync"]["post"]["responses"]
     assert "202" in paths["/v1/machines/providers/{provider_id}/run"]["post"]["responses"]
     assert "202" in paths["/v1/applications/{application_id}/metrics/sync"]["post"]["responses"]
+
+
+def test_product_version_endpoint_reads_version_json(
+    client: TestClient,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    """Product version metadata should be read from the root JSON contract."""
+    version_file = tmp_path / "version.json"
+    version_file.write_text(
+        """
+        {
+          "commit_id": "abc123def456",
+          "build_date": "2026-05-19T08:30:00Z",
+          "version_number": "1.2.3"
+        }
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(utilities, "VERSION_FILE", version_file)
+
+    response = client.get("/v1/utilities/version")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "commit_id": "abc123def456",
+        "build_date": "2026-05-19T08:30:00Z",
+        "version_number": "1.2.3",
+    }
+
+
+def test_product_version_endpoint_returns_503_when_version_json_is_missing(
+    client: TestClient,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    """Missing product version metadata should produce a generic 503."""
+    monkeypatch.setattr(utilities, "VERSION_FILE", tmp_path / "missing-version.json")
+
+    response = client.get("/v1/utilities/version")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": utilities.PRODUCT_VERSION_UNAVAILABLE_DETAIL}
+
+
+def test_product_version_endpoint_returns_503_when_version_json_is_invalid(
+    client: TestClient,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    """Invalid product version metadata should produce a generic 503."""
+    version_file = tmp_path / "version.json"
+    version_file.write_text(
+        """
+        {
+          "commit_id": "abc123def456",
+          "build_date": "not-a-date",
+          "version_number": "1.2.3"
+        }
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(utilities, "VERSION_FILE", version_file)
+
+    response = client.get("/v1/utilities/version")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": utilities.PRODUCT_VERSION_UNAVAILABLE_DETAIL}
 
 
 def test_platform_list_is_paginated_and_stably_sorted(client: TestClient) -> None:
