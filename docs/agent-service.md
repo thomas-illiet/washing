@@ -36,10 +36,13 @@ Tools are grouped by category in the registry and exposed to LangChain with cate
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Public health probe. |
+| `GET /health/deep` | Dependency diagnostics for agent -> API, with optional live LLM check via `include_llm=true`. |
 | `POST /agent/chat` | Non-streaming chat turn returning JSON. |
 | `POST /agent/chat/stream` | Streaming chat turn returning Server-Sent Events. |
 
 The agent service does not validate OIDC tokens in v1. Keep authentication at the API gateway, reverse proxy, OpenWebUI, or another upstream layer for now. If the caller sends an `Authorization` header, the agent forwards it unchanged to the API so downstream reads can keep the caller context.
+
+`GET /health/deep` is intended for debugging deployment issues. Without query parameters it checks the agent process and API reachability. With `include_llm=true`, it also performs a small live LLM request, so use it only when you want to verify provider credentials/network access.
 
 ## Request
 
@@ -104,6 +107,7 @@ The service adds control around the LangChain agent:
 - tool-call collection from LangChain messages when available
 - agent-owned read-only tools with stable `status/message/data/pagination/error` envelopes
 - safe failure responses that do not expose secrets or stack traces
+- explicit failure warning prefixes such as `llm_client_error:*`, `llm_provider_error:*`, `network_error:*`, and `agent_runtime_error:*`
 
 The LLM still receives a strict read-only system prompt, so the service has both deterministic guardrails and model-level instructions.
 
@@ -134,7 +138,9 @@ uv run uvicorn app.agent.main:app --reload --port 8002
 1. Start the API.
 2. Start the agent service.
 3. Verify `GET http://localhost:8002/health`.
-4. Call `POST /agent/chat`.
-5. Ask a machine/application capacity question and confirm agent tools are used.
-6. Ask for a forbidden sync/run/update action and confirm the service refuses it.
-7. Call `/agent/chat/stream` and confirm `processing`, `reflection`, `token`, and `final` events are consumable by the client.
+4. Verify `GET http://localhost:8002/health/deep`.
+5. Optional: verify `GET http://localhost:8002/health/deep?include_llm=true`.
+6. Call `POST /agent/chat`.
+7. Ask a machine/application capacity question and confirm agent tools are used.
+8. Ask for a forbidden sync/run/update action and confirm the service refuses it.
+9. Call `/agent/chat/stream` and confirm `processing`, `reflection`, `token`, and `final` events are consumable by the client.

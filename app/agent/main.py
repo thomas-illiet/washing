@@ -3,18 +3,19 @@
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.agent.api.schemas import AgentChatRequest, AgentChatResponse
 from app.agent.api.sse import sse_event
 from app.agent.config import get_agent_settings
+from app.agent.core.diagnostics import run_diagnostics
 from app.agent.core.service import AgentService
 from internal.infra.observability import configure_uvicorn_access_log_filter
 
 
 def create_app(agent_service: AgentService | None = None) -> FastAPI:
     """Create the dedicated agent FastAPI app."""
-    configure_uvicorn_access_log_filter({"/health"})
+    configure_uvicorn_access_log_filter({"/health", "/health/deep"})
     settings = get_agent_settings()
     app = FastAPI(
         title=settings.agent_name,
@@ -29,6 +30,13 @@ def create_app(agent_service: AgentService | None = None) -> FastAPI:
     async def health() -> dict[str, str]:
         """Public health endpoint."""
         return {"status": "ok"}
+
+    @app.get("/health/deep")
+    async def health_deep(include_llm: bool = False) -> JSONResponse:
+        """Dependency diagnostics for API and optional LLM reachability."""
+        report = await run_diagnostics(settings, include_llm=include_llm)
+        status_code = 200 if report["status"] == "ok" else 503
+        return JSONResponse(status_code=status_code, content=report)
 
     @app.post("/agent/chat", response_model=AgentChatResponse)
     async def chat(payload: AgentChatRequest, request: Request) -> AgentChatResponse:

@@ -75,7 +75,7 @@ jobs:
         run: docker compose -f docker-compose.example.yml config --quiet
 
       - name: Start product stack
-        run: docker compose -f docker-compose.example.yml up --build -d api mcp worker beat flower prometheus grafana
+        run: docker compose -f docker-compose.example.yml up --build -d api agent worker beat flower prometheus grafana
 
       - name: Verify product health
         shell: bash
@@ -88,12 +88,12 @@ jobs:
           }
 
           wait_for_url "http://127.0.0.1:8000/health"
-          wait_for_url "http://127.0.0.1:8001/health"
+          wait_for_url "http://127.0.0.1:8002/health"
           wait_for_url "http://127.0.0.1:5555/healthcheck"
           wait_for_url "http://127.0.0.1:3000/api/health"
           docker compose -f docker-compose.example.yml exec -T prometheus wget -q -O /dev/null http://127.0.0.1:9090/-/healthy
 
-          for service in api mcp worker beat flower prometheus grafana; do
+          for service in api agent worker beat flower prometheus grafana; do
             container_id="$(docker compose -f docker-compose.example.yml ps -q "$service")"
             state="$(docker inspect -f '{{.State.Status}}' "$container_id")"
             if [ "$state" != "running" ]; then

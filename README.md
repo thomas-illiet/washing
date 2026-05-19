@@ -56,6 +56,7 @@ Le Postgres local utilise une seule base `washing_machine`, avec le schéma `app
 - Agent : `http://localhost:8002/agent/chat`
 - Agent stream : `http://localhost:8002/agent/chat/stream`
 - Agent health : `http://localhost:8002/health`
+- Agent diagnostics : `http://localhost:8002/health/deep`
 - Keycloak : `http://localhost:8080`
 - Flower : `http://localhost:5555`
 - Grafana : `http://localhost:3000`
@@ -91,6 +92,7 @@ Les usernames, prénoms, noms et emails sont définis dans l’import Keycloak l
 Après le démarrage, tu peux vérifier :
 
 - `GET /health` retourne `200`
+- `GET /health/deep` côté agent distingue les erreurs API et, avec `include_llm=true`, les erreurs LLM
 - `GET /` sert Swagger
 - un token lecture peut appeler `GET /v1/platforms`
 - un token lecture reçoit `403` sur `POST /v1/platforms`

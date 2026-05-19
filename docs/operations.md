@@ -51,6 +51,7 @@ docker compose restart agent
 
 - API: `GET /health`
 - Agent: `GET /health` on port `8002`
+- Agent dependency diagnostics: `GET /health/deep` on port `8002`; add `?include_llm=true` for a live LLM check
 - Keycloak readiness: internal `/health/ready`
 
 ### Task visibility

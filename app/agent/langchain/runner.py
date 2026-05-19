@@ -23,7 +23,7 @@ class LangChainAgentRunnerFactory:
         await progress("Loading Washing Machine agent tools.")
         tools = build_agent_tools(self._settings, authorization)
 
-        model = ChatOpenAI(**self._model_kwargs())
+        model = ChatOpenAI(**chat_model_kwargs(self._settings))
         prompt = f"{SYSTEM_PROMPT}\n\n{REFLECTION_PROMPT}"
         return create_agent(
             model=model,
@@ -32,15 +32,16 @@ class LangChainAgentRunnerFactory:
             name="washing_machine_agent",
         )
 
-    def _model_kwargs(self) -> dict[str, Any]:
-        """Return ChatOpenAI kwargs from settings."""
-        kwargs: dict[str, Any] = {
-            "model": self._settings.agent_llm_model,
-            "temperature": self._settings.agent_llm_temperature,
-            "timeout": self._settings.agent_llm_timeout_seconds,
-        }
-        if self._settings.agent_llm_api_key:
-            kwargs["api_key"] = self._settings.agent_llm_api_key
-        if self._settings.agent_llm_base_url:
-            kwargs["base_url"] = self._settings.agent_llm_base_url
-        return kwargs
+
+def chat_model_kwargs(settings: AgentSettings) -> dict[str, Any]:
+    """Return ChatOpenAI kwargs from settings."""
+    kwargs: dict[str, Any] = {
+        "model": settings.agent_llm_model,
+        "temperature": settings.agent_llm_temperature,
+        "timeout": settings.agent_llm_timeout_seconds,
+    }
+    if settings.agent_llm_api_key:
+        kwargs["api_key"] = settings.agent_llm_api_key
+    if settings.agent_llm_base_url:
+        kwargs["base_url"] = settings.agent_llm_base_url
+    return kwargs

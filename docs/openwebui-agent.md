@@ -28,6 +28,15 @@ Expected response:
 {"status":"ok"}
 ```
 
+Check dependency diagnostics from the host:
+
+```bash
+curl http://localhost:8002/health/deep
+curl "http://localhost:8002/health/deep?include_llm=true"
+```
+
+Use the first command to verify agent -> API connectivity. Use the second one only when you want to make a live LLM call.
+
 ### 2. Decide the agent URL OpenWebUI should use
 
 Use the URL reachable from the OpenWebUI container or process:
@@ -120,7 +129,7 @@ class Pipe:
             await self._emit_status(__event_emitter__, "Washing Machine agent completed.", done=True)
         except Exception as exc:
             await self._emit_status(__event_emitter__, "Washing Machine agent failed.", done=True)
-            yield f"The Washing Machine agent could not complete the request: {exc}"
+            yield self._format_adapter_error(exc)
 
     async def _emit_status(self, __event_emitter__, description: str, done: bool) -> None:
         if not self.valves.INCLUDE_PROCESSING or __event_emitter__ is None:
@@ -148,8 +157,8 @@ class Pipe:
             response.raise_for_status()
             payload = response.json()
 
-        if payload.get("status") == "failed":
-            return "The Washing Machine agent could not complete the request."
+        if payload.get("status") != "completed":
+            return self._format_agent_failure(payload)
         return payload.get("message") or "The Washing Machine agent returned no answer."
 
     async def _stream_agent(self, messages: list[dict[str, str]], __event_emitter__=None):
@@ -185,12 +194,53 @@ class Pipe:
                         yield payload.get("text", "")
                     elif event == "error":
                         await self._emit_status(__event_emitter__, "Washing Machine agent failed.", done=True)
-                        yield f"\n\nAgent error: {payload.get('message', 'unknown error')}"
+                        yield f"\n\n{self._format_agent_failure(payload)}"
+                    elif event == "final" and payload.get("status") != "completed" and not emitted_answer:
+                        await self._emit_status(__event_emitter__, "Washing Machine agent completed.", done=True)
+                        yield self._format_agent_failure(payload)
                     elif event == "final" and not emitted_answer:
                         await self._emit_status(__event_emitter__, "Washing Machine agent completed.", done=True)
                         yield payload.get("message", "")
                     elif event == "final":
                         await self._emit_status(__event_emitter__, "Washing Machine agent completed.", done=True)
+
+    def _format_agent_failure(self, payload: dict) -> str:
+        warnings = ", ".join(payload.get("warnings") or [])
+        suffix = f"\n\nWarnings: {warnings}" if warnings else ""
+        return f"{payload.get('message') or 'The Washing Machine agent failed.'}{suffix}"
+
+    def _format_adapter_error(self, exc: Exception) -> str:
+        if isinstance(exc, httpx.ConnectError):
+            return (
+                f"OpenWebUI cannot reach the Washing Machine agent at {self.valves.AGENT_BASE_URL}. "
+                "Check the agent URL and Docker/network connectivity."
+            )
+        if isinstance(exc, httpx.TimeoutException):
+            return (
+                f"OpenWebUI timed out while calling the Washing Machine agent at {self.valves.AGENT_BASE_URL}. "
+                "Check agent logs and downstream LLM/API latency."
+            )
+        if isinstance(exc, httpx.HTTPStatusError):
+            return (
+                f"The Washing Machine agent returned HTTP {exc.response.status_code}. "
+                "Check the agent endpoint path, logs, and /health/deep diagnostics. "
+                "Current endpoints do not use a /v1 prefix."
+            )
+        if self._looks_like_llm_client_cleanup_error(exc):
+            return (
+                "The adapter saw an OpenAI/httpx client cleanup error. "
+                "This usually means the agent reached the LLM layer but the LLM client failed during setup, request, or cleanup. "
+                "Check AGENT_LLM_MODEL, AGENT_LLM_BASE_URL, AGENT_LLM_API_KEY, internet/provider access, and "
+                "GET /health/deep?include_llm=true on the agent."
+            )
+        return (
+            f"OpenWebUI adapter error ({exc.__class__.__name__}). "
+            "Check the OpenWebUI Function logs and the agent /health/deep diagnostics."
+        )
+
+    def _looks_like_llm_client_cleanup_error(self, exc: Exception) -> bool:
+        text = f"{exc.__class__.__name__}: {exc}".lower()
+        return "_state" in text and ("httpxclient" in text or "wrapper" in text or "openai" in text)
 ```
 
 ### 5. Enable and configure the Function
@@ -263,6 +313,7 @@ The OpenWebUI adapter should contain only transport glue. Business logic, tool s
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Agent health probe |
+| `GET /health/deep` | Dependency diagnostics for agent -> API, plus optional LLM check with `include_llm=true` |
 | `POST /agent/chat` | Non-streaming chat request |
 | `POST /agent/chat/stream` | Server-Sent Events streaming chat request |
 
@@ -272,6 +323,43 @@ Local defaults:
 - Agent service from another Docker container: `http://agent:8002`
 
 The agent does not validate OIDC tokens in v1. Put authentication in OpenWebUI, a reverse proxy, or another upstream layer. If an `Authorization` header is sent to the agent, it is forwarded unchanged to the Washing Machine API.
+
+## Debug Checklist
+
+Use this sequence when OpenWebUI shows a vague adapter error, a failed agent response, or an error such as `_SyncHttpxClientWrapper object has no attribute _state`.
+
+1. Check that OpenWebUI can reach the agent URL configured in `AGENT_BASE_URL`.
+
+```bash
+curl http://localhost:8002/health
+```
+
+If this fails, the problem is the OpenWebUI -> agent URL or network.
+
+2. Check that the agent can reach the Washing Machine API.
+
+```bash
+curl http://localhost:8002/health/deep
+```
+
+If this returns `api_unreachable`, `api_timeout`, or `api_bad_status`, fix `AGENT_API_BASE_URL`, the API container/process, or the Docker network.
+
+3. Check the LLM only when needed.
+
+```bash
+curl "http://localhost:8002/health/deep?include_llm=true"
+```
+
+If this returns `llm_unreachable`, fix `AGENT_LLM_MODEL`, `AGENT_LLM_BASE_URL`, `AGENT_LLM_API_KEY`, quota, provider availability, or outbound internet access.
+
+4. Inspect the agent response warnings.
+
+| Warning prefix | Meaning |
+| --- | --- |
+| `llm_client_error:*` | LLM client setup/request/cleanup failed; this matches the `_state` AttributeError family |
+| `llm_provider_error:*` | OpenAI-compatible provider or LangChain OpenAI request failed |
+| `network_error:*` | A downstream HTTP request failed |
+| `agent_runtime_error:*` | Unexpected agent runtime exception; check agent logs |
 
 ## Request Contract
 
@@ -387,7 +475,9 @@ async def ask_agent(messages, authorization=None):
         payload = response.json()
 
     if payload["status"] == "failed":
-        return "The Washing Machine agent could not complete the request."
+        warnings = ", ".join(payload.get("warnings") or [])
+        suffix = f" Warnings: {warnings}" if warnings else ""
+        return f"{payload.get('message') or 'The Washing Machine agent failed.'}{suffix}"
     return payload["message"]
 ```
 
@@ -426,7 +516,9 @@ async def stream_agent(messages, authorization=None):
                     elif event == "token":
                         yield {"type": "token", "text": payload["text"]}
                     elif event == "error":
-                        yield {"type": "error", "text": payload["message"]}
+                        warnings = ", ".join(payload.get("warnings") or [])
+                        suffix = f" Warnings: {warnings}" if warnings else ""
+                        yield {"type": "error", "text": f"{payload.get('message', 'Agent failed.')}{suffix}"}
 ```
 
 ## Recommended OpenWebUI Settings
@@ -443,19 +535,22 @@ Use one selectable OpenWebUI model/function name, for example:
 
 1. Start the stack with `api` and `agent`.
 2. Check `GET http://localhost:8002/health`.
-3. Configure the OpenWebUI adapter with the agent base URL.
-4. Ask: `Review capacity for machine 42`.
-5. Confirm the answer uses product data and lists relevant caveats.
-6. Ask: `Synchronise providers now`.
-7. Confirm the agent refuses because it is read-only.
-8. If streaming is enabled, confirm `processing`, `token`, and `final` events render correctly.
+3. Check `GET http://localhost:8002/health/deep`.
+4. Optional: check `GET http://localhost:8002/health/deep?include_llm=true`.
+5. Configure the OpenWebUI adapter with the agent base URL.
+6. Ask: `Review capacity for machine 42`.
+7. Confirm the answer uses product data and lists relevant caveats.
+8. Ask: `Synchronise providers now`.
+9. Confirm the agent refuses because it is read-only.
+10. If streaming is enabled, confirm `processing`, `token`, and `final` events render correctly.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Check |
 | --- | --- | --- |
 | OpenWebUI cannot reach the agent | Wrong network URL | Use `http://agent:8002` from Docker, `http://localhost:8002` from host |
-| Agent returns failed response | LLM or API unreachable | Check agent logs and `AGENT_API_BASE_URL` |
+| Agent returns failed response | LLM, API, or runtime failure | Read response `warnings`, then call `/health/deep` and `/health/deep?include_llm=true` |
+| `_SyncHttpxClientWrapper` / `_state` AttributeError | LLM client/provider path failed during setup/request/cleanup | Check `AGENT_LLM_*`, provider connectivity, and `/health/deep?include_llm=true` |
 | Product data calls fail with 401/403 | API requires auth and no valid header was forwarded | Configure auth upstream and intentional `Authorization` forwarding |
 | No streaming tokens | Adapter is calling non-streaming endpoint or not parsing SSE | Use `/agent/chat/stream` and handle `event:` plus `data:` lines |
 | Agent refuses an action | Request asks for write/sync/run/update behavior | This is expected; the agent is read-only |

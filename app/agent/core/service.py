@@ -1,12 +1,14 @@
 """High-level agent orchestration service."""
 
 from collections.abc import AsyncIterator
+import logging
 
 from fastapi import Request
 
 from app.agent.api.schemas import AgentChatRequest, AgentChatResponse, AgentEvent, AgentStatus
 from app.agent.api.sse import agent_event
 from app.agent.config import AgentSettings
+from app.agent.core.errors import classify_agent_execution_error
 from app.agent.core.messages import (
     add_message_bound_warnings,
     bounded_agent_messages,
@@ -19,6 +21,9 @@ from app.agent.core.policy import add_final_control, read_only_refusal
 from app.agent.core.trace import AgentTrace
 from app.agent.core.types import AgentRunner, AgentRunnerFactory, ProgressCallback
 from app.agent.langchain.runner import LangChainAgentRunnerFactory
+
+
+logger = logging.getLogger(__name__)
 
 
 class AgentService:
@@ -45,9 +50,11 @@ class AgentService:
             extract_trace_from_result(result, trace)
             add_final_control(trace)
             return self._response("completed", final_answer(result), trace, payload.include_reflection)
-        except Exception:
-            trace.warnings.append("agent_execution_failed")
-            return self._response("failed", self._execution_error(trace), trace, payload.include_reflection)
+        except Exception as exc:
+            failure = classify_agent_execution_error(exc)
+            logger.exception("Agent execution failed: %s", failure.warning)
+            trace.warnings.extend(["agent_execution_failed", failure.warning])
+            return self._response("failed", failure.message, trace, payload.include_reflection)
 
     async def stream(self, payload: AgentChatRequest, request: Request | None = None) -> AsyncIterator[AgentEvent]:
         """Stream processing, reflection, token, final, and error events."""
@@ -97,9 +104,11 @@ class AgentService:
                 trace.warnings.append("stream_returned_no_tokens")
                 message = "The agent completed without producing visible text."
             yield agent_event("final", self._response("completed", message, trace, payload.include_reflection).model_dump())
-        except Exception:
-            trace.warnings.append("agent_execution_failed")
-            yield agent_event("error", {"message": self._execution_error(trace), "warnings": trace.warnings})
+        except Exception as exc:
+            failure = classify_agent_execution_error(exc)
+            logger.exception("Agent stream execution failed: %s", failure.warning)
+            trace.warnings.extend(["agent_execution_failed", failure.warning])
+            yield agent_event("error", {"message": failure.message, "warnings": trace.warnings})
 
     async def _build_runner(
         self,
@@ -143,9 +152,6 @@ class AgentService:
     def _processing(self, trace: AgentTrace, message: str) -> str:
         trace.processing_note(message)
         return message
-
-    def _execution_error(self, trace: AgentTrace) -> str:
-        return "The agent could not complete the request. Check agent, LLM, and API connectivity."
 
     def _authorization(self, request: Request | None) -> str | None:
         if request is None:

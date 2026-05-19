@@ -70,6 +70,7 @@ It also initializes a shared Postgres database named `washing_machine` with sepa
 - Agent: `http://localhost:8002/agent/chat`
 - Agent stream: `http://localhost:8002/agent/chat/stream`
 - Agent health: `http://localhost:8002/health`
+- Agent diagnostics: `http://localhost:8002/health/deep`
 - Keycloak: `http://localhost:8080`
 - Flower: `http://localhost:5555`
 - Grafana: `http://localhost:3000`
@@ -187,6 +188,7 @@ After startup, verify:
 - `GET /v1/platforms` works with a read role token
 - `POST /v1/platforms` is forbidden for the read role and allowed for the admin role
 - `POST /agent/chat` responds without OIDC validation in the agent service
+- `GET /health/deep` on the agent separates API reachability from optional LLM reachability
 
 ## Local cleanup
 

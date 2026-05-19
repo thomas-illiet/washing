@@ -140,6 +140,7 @@ Before rollout:
 After rollout:
 
 - check `GET /health`
+- check agent `GET /health/deep` without LLM, then with `include_llm=true` when credentials are configured
 - verify Swagger login if OIDC is enabled
 - verify a read token can call one GET endpoint
 - verify `POST /agent/chat` responds through the chosen upstream access path

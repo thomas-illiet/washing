@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import socket
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -56,6 +57,27 @@ class FakeRunnerFactory:
         self.authorization = authorization
         await progress("Loaded fake agent tools.")
         return FakeRunner()
+
+
+class FailingRunnerFactory:
+    """Fake factory that raises an OpenAI-like failure."""
+
+    async def create(self, _authorization: str | None, _progress: ProgressCallback) -> FakeRunner:
+        raise OpenAILikeError("connection failed")
+
+
+class ClientCleanupBugRunnerFactory:
+    """Fake factory that raises the OpenAI/httpx cleanup AttributeError shape."""
+
+    async def create(self, _authorization: str | None, _progress: ProgressCallback) -> FakeRunner:
+        raise AttributeError("'_SyncHttpxClientWrapper' object has no attribute '_state'")
+
+
+class OpenAILikeError(RuntimeError):
+    """Test exception classified as an LLM provider failure."""
+
+
+OpenAILikeError.__module__ = "openai"
 
 
 def _settings() -> AgentSettings:
@@ -137,6 +159,39 @@ def test_agent_chat_refuses_write_or_execution_intent_before_llm() -> None:
     assert factory.calls == 0
 
 
+def test_agent_chat_failed_response_identifies_llm_provider_errors() -> None:
+    """LLM failures should be distinguishable from generic API/agent failures."""
+    client = _client(FailingRunnerFactory())
+
+    response = client.post(
+        "/agent/chat",
+        json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "failed"
+    assert "LLM provider request failed" in payload["message"]
+    assert "agent_execution_failed" in payload["warnings"]
+    assert "llm_provider_error:OpenAILikeError" in payload["warnings"]
+
+
+def test_agent_chat_failed_response_identifies_llm_client_cleanup_errors() -> None:
+    """The common OpenAI/httpx cleanup AttributeError should point to LLM config/connectivity."""
+    client = _client(ClientCleanupBugRunnerFactory())
+
+    response = client.post(
+        "/agent/chat",
+        json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "failed"
+    assert "LLM client" in payload["message"]
+    assert "llm_client_error:AttributeError" in payload["warnings"]
+
+
 def test_agent_stream_emits_processing_reflection_tokens_and_final() -> None:
     """The SSE endpoint should expose processing, reflection, token, and final frames."""
     factory = FakeRunnerFactory()
@@ -157,3 +212,28 @@ def test_agent_stream_emits_processing_reflection_tokens_and_final() -> None:
     assert "Capacity " in body
     assert "looks good." in body
     assert "event: final" in body
+
+
+def test_agent_deep_health_reports_api_connectivity(monkeypatch) -> None:
+    """Deep health should make API connectivity failures explicit."""
+    port = _free_tcp_port()
+    monkeypatch.setenv("AGENT_API_BASE_URL", f"http://127.0.0.1:{port}")
+    get_agent_settings.cache_clear()
+
+    client = TestClient(create_app(agent_service=AgentService(_settings(), runner_factory=FakeRunnerFactory())))
+    response = client.get("/health/deep")
+
+    assert response.status_code == 503
+    payload = response.json()
+    assert payload["status"] == "failed"
+    assert payload["failed_checks"] == ["api"]
+    assert payload["checks"]["api"]["category"] == "api_unreachable"
+    assert payload["checks"]["llm"]["status"] == "skipped"
+
+
+def _free_tcp_port() -> int:
+    """Return an available local TCP port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        return int(sock.getsockname()[1])
