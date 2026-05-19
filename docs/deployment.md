@@ -20,6 +20,7 @@ The image:
 - is reused for `api`, `mcp`, `worker`, `beat`, and the `migrate` job
 
 At runtime, the image uses binaries from `/opt/venv/bin` rather than invoking `uv`.
+The metadata file is written by [../scripts/build_version_file.py](../scripts/build_version_file.py), which the image build invokes after copying application files.
 
 The API exposes this metadata at `GET /v1/utilities/version`. The build accepts:
 

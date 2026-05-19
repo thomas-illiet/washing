@@ -26,27 +26,11 @@ RUN uv sync --frozen --no-dev
 
 COPY alembic ./alembic
 COPY alembic.ini ./
+COPY scripts ./scripts
 
 ARG PRODUCT_COMMIT_ID=unknown
 ARG PRODUCT_BUILD_DATE
-RUN PRODUCT_COMMIT_ID="${PRODUCT_COMMIT_ID}" PRODUCT_BUILD_DATE="${PRODUCT_BUILD_DATE}" python - <<'PY'
-import json
-import os
-import tomllib
-from datetime import UTC, datetime
-from pathlib import Path
-
-with Path("pyproject.toml").open("rb") as project_file:
-    project = tomllib.load(project_file)["project"]
-
-build_date = os.environ.get("PRODUCT_BUILD_DATE") or datetime.now(UTC).isoformat().replace("+00:00", "Z")
-metadata = {
-    "commit_id": os.environ.get("PRODUCT_COMMIT_ID") or "unknown",
-    "build_date": build_date,
-    "version_number": project["version"],
-}
-Path("version.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-PY
+RUN PRODUCT_COMMIT_ID="${PRODUCT_COMMIT_ID}" PRODUCT_BUILD_DATE="${PRODUCT_BUILD_DATE}" python scripts/build_version_file.py
 
 RUN chgrp -R 0 /app /opt/venv \
     && chmod -R g=u /app /opt/venv
