@@ -9,7 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class AgentSettings(BaseSettings):
     """Typed runtime settings for the dedicated LangChain agent service."""
 
-    agent_mcp_url: str = "http://mcp:8001/mcp"
+    agent_api_base_url: str = "http://api:8000"
+    agent_api_timeout_seconds: float = Field(default=30.0, gt=0)
     agent_llm_model: str = "gpt-4.1-mini"
     agent_llm_api_key: str = ""
     agent_llm_base_url: str = ""
@@ -45,13 +46,13 @@ class AgentSettings(BaseSettings):
             raise ValueError("agent numeric guardrails must be greater than 0")
         return value
 
-    @field_validator("agent_mcp_url")
+    @field_validator("agent_api_base_url")
     @classmethod
-    def validate_mcp_url(cls, value: str) -> str:
-        """Require a non-empty MCP URL."""
+    def validate_api_base_url(cls, value: str) -> str:
+        """Require a non-empty product API base URL."""
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError("agent_mcp_url must not be empty")
+            raise ValueError("agent_api_base_url must not be empty")
         return cleaned
 
 
@@ -59,4 +60,3 @@ class AgentSettings(BaseSettings):
 def get_agent_settings() -> AgentSettings:
     """Return cached agent settings."""
     return AgentSettings()
-

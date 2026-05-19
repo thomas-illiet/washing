@@ -45,22 +45,6 @@ def test_api_import_smoke_in_clean_subprocess() -> None:
     assert result.stdout.strip() == "Washing Machine"
 
 
-def test_mcp_import_smoke_in_clean_subprocess() -> None:
-    """A clean Python subprocess should be able to import the MCP entrypoint."""
-
-    result = subprocess.run(
-        [sys.executable, "-c", "from app.mcp.main import app; print(app.title)"],
-        cwd=PROJECT_ROOT,
-        env=_clean_env(),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "Washing Machine MCP"
-
-
 def test_agent_import_smoke_in_clean_subprocess() -> None:
     """A clean Python subprocess should be able to import the agent entrypoint."""
 

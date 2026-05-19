@@ -7,11 +7,9 @@ This document explains how the service is split into runtimes and modules, and h
 ```mermaid
 flowchart TD
     Client["Clients / Browsers"] --> API["FastAPI API"]
-    Client --> MCP["FastMCP Gateway"]
     Client --> Agent["LangChain Agent Service"]
     Client --> KC["OIDC Provider / Keycloak"]
-    Agent --> MCP
-    MCP --> API
+    Agent --> API
     API --> DB["Postgres"]
     API --> Redis["Redis / Celery Broker"]
     Worker["Celery Worker"] --> DB
@@ -19,8 +17,6 @@ flowchart TD
     Beat["Celery Beat"] --> Redis
     Flower["Flower"] --> Redis
     KC --> API
-    KC --> MCP
-    KC --> Agent
     Prom["Prometheus"] --> API
     Prom --> Worker
     Prom --> Beat
@@ -33,8 +29,7 @@ flowchart TD
 | Runtime | Responsibility | Main entrypoint |
 | --- | --- | --- |
 | API | CRUD surface, manual triggers, Swagger, auth, and task enqueue | `app/api/main.py` |
-| MCP | Read-only proxy over the product API | `app/mcp/main.py` |
-| Agent | LangChain chat service with read-only control, bounded reflection, and SSE streaming | `app/agent/main.py` |
+| Agent | LangChain chat service with read-only tools, control, bounded reflection, and SSE streaming | `app/agent/main.py` |
 | Worker | Executes inventory, metrics, and dispatcher tasks | `app/worker/celery.py` |
 | Beat | Emits scheduled dispatcher and sync tasks | `app/beat/celery.py` |
 | Flower | Celery operational UI | `app/flower/main.py` |
@@ -46,11 +41,11 @@ flowchart TD
 | --- | --- |
 | `app/` | Executable runtimes only |
 | `app/api` | FastAPI app, routes, HTTP dependencies, Swagger |
-| `app/mcp` | FastMCP bootstrap, config, core runtime/helpers, resources, and one-file-per-tool modules |
-| `app/agent` | Dedicated LangChain agent runtime over the MCP read-only surface |
+| `app/agent` | Dedicated LangChain agent runtime with an internal read-only tool surface |
 | `app/agent/api` | Agent HTTP contracts and SSE serialization |
-| `app/agent/core` | Agent orchestration, read-only control, language, trace, and message handling |
+| `app/agent/core` | Agent orchestration, read-only control, trace, and message handling |
 | `app/agent/langchain` | LangChain runner construction and agent prompts |
+| `app/agent/tools` | Category-grouped StructuredTool registry, API client, envelopes, tool args, read-only API operations, and tool handlers |
 | `app/agent/config` | Agent runtime settings |
 | `app/worker/tasks` | Registered Celery tasks |
 | `app/beat` | Beat schedule and Celery bootstrap |
@@ -87,12 +82,12 @@ flowchart TD
 
 ## Auth and trust boundaries
 
-- The API, MCP gateway, and agent service validate OIDC Bearer tokens when `OIDC_ENABLED=true`
+- The API validates OIDC Bearer tokens when `OIDC_ENABLED=true`
 - Role extraction is configurable and provider-agnostic
 - The API exposes read vs write permissions through configurable role names
-- The MCP gateway does not mint service credentials; it only forwards the caller's `Authorization` header
-- The agent service uses the read role for `/v1/agent/*` and forwards the caller's `Authorization` header to MCP
-- `/health` stays public on API, MCP, and agent
+- The agent service does not validate OIDC tokens in v1; place agent authentication in an upstream layer when needed
+- If present, the agent service forwards the caller's `Authorization` header unchanged to the API
+- `/health` stays public on API and agent
 - `/metrics` stays public on the API by design for Prometheus scraping
 
 ## Main flows
@@ -127,23 +122,13 @@ flowchart TD
 
 See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 
-### MCP read flow
-
-1. A caller invokes the MCP HTTP transport.
-2. The MCP gateway validates the Bearer token when OIDC is enabled.
-3. The caller can list typed tools plus static catalog/reason-code resources and workflow prompts.
-4. Tool calls forward only the `Authorization` header to the product API.
-5. The product API executes the read-only request.
-6. The MCP gateway relays a typed envelope back to the caller and records per-tool status/latency metrics.
-
 ### Agent chat flow
 
 1. A caller invokes the agent service JSON or SSE endpoint.
-2. The agent service validates the Bearer token when OIDC is enabled.
-3. It performs deterministic control checks: language, read-only intent, message bounds, and public reflection notes.
-4. It builds a LangChain `create_agent` runner with MCP tools loaded through `langchain-mcp-adapters`.
-5. LangChain calls MCP tools as needed; MCP forwards the caller's `Authorization` header to the product API.
-6. The service returns either one JSON response or streaming events for processing, reflection, token, final, and error frames.
+2. It performs deterministic control checks: read-only intent, message bounds, and public reflection notes.
+3. It builds a LangChain `create_agent` runner with internal category-tagged `StructuredTool` instances from `app/agent/tools`.
+4. LangChain calls agent tools as needed; tools forward the caller's `Authorization` header to the product API when present.
+5. The service returns either one JSON response or streaming events for processing, reflection, token, final, and error frames.
 
 ### API documentation flow
 
@@ -186,6 +171,7 @@ See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 | --- | --- |
 | API `/metrics` | HTTP metrics for Prometheus |
 | Agent `/health` | Agent service health probe |
+| Agent tool metrics | Per-tool status and latency metrics exposed through API Prometheus scrape |
 | Worker exporter | Celery worker metrics |
 | Beat exporter | Beat scheduler metrics |
 | Flower | Live queue and task UI |
@@ -195,9 +181,7 @@ See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 
 - API bootstrap: `app/api/main.py`
 - Agent bootstrap: `app/agent/main.py`
-- MCP bootstrap: `app/mcp/main.py`
-- MCP core: `app/mcp/core/`
-- MCP tools: `app/mcp/tools/`
+- Agent tools: `app/agent/tools/`
 - Use cases: `internal/usecases/`
 - ORM model: `internal/infra/db/models.py`
 - Task tracking: `internal/infra/queue/task_tracking.py`

@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_db
 from app.api.main import create_app
+from internal.infra.auth import clear_oidc_caches
 from internal.infra.config.settings import get_settings
 from internal.infra.db.models import (
     Machine,
@@ -103,6 +104,7 @@ def test_machine_optimization_full_e2e_on_migrated_database(tmp_path: Path, monk
     monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database_path}")
     monkeypatch.setenv("FLAVOR_OPTIMIZATION_WINDOW_SIZE", "3")
+    clear_oidc_caches()
     get_settings.cache_clear()
 
     _migrate_sqlite_database(database_path)

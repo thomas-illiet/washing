@@ -57,7 +57,7 @@ docker compose run --rm migrate
 8. Start the application runtimes.
 
 ```bash
-docker compose up -d api mcp agent worker beat flower prometheus grafana
+docker compose up -d api agent worker beat flower prometheus grafana
 ```
 
 The Compose example automatically starts Keycloak and imports the local `washing-machine` realm from [../config/keycloak/washing-machine-realm.json](../config/keycloak/washing-machine-realm.json).
@@ -67,8 +67,6 @@ It also initializes a shared Postgres database named `washing_machine` with sepa
 
 - API: `http://localhost:8000`
 - Swagger shell: `http://localhost:8000/`
-- MCP: `http://localhost:8001/mcp`
-- MCP health: `http://localhost:8001/health`
 - Agent: `http://localhost:8002/v1/agent/chat`
 - Agent stream: `http://localhost:8002/v1/agent/chat/stream`
 - Agent health: `http://localhost:8002/health`
@@ -129,37 +127,31 @@ uv run alembic upgrade head
 uv run uvicorn app.api.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-6. Start the MCP gateway in another terminal.
+6. Start the agent service in another terminal.
 
 ```bash
-uv run uvicorn app.mcp.main:app --reload --host 0.0.0.0 --port 8001
+AGENT_API_BASE_URL=http://127.0.0.1:8000 uv run uvicorn app.agent.main:app --reload --host 0.0.0.0 --port 8002
 ```
 
-7. Start the agent service in another terminal.
-
-```bash
-AGENT_MCP_URL=http://127.0.0.1:8001/mcp uv run uvicorn app.agent.main:app --reload --host 0.0.0.0 --port 8002
-```
-
-8. Start the worker in another terminal.
+7. Start the worker in another terminal.
 
 ```bash
 uv run celery -A app.worker.celery.celery_app worker --loglevel=INFO --pool=solo
 ```
 
-9. Start beat in another terminal.
+8. Start beat in another terminal.
 
 ```bash
 uv run celery -A app.beat.celery.celery_app beat --loglevel=INFO
 ```
 
-10. Optional: start Flower.
+9. Optional: start Flower.
 
 ```bash
 uv run celery -A app.flower.main.celery_app flower
 ```
 
-When using the local Python workflow, keep `MCP_API_BASE_URL=http://127.0.0.1:8000` and `AGENT_MCP_URL=http://127.0.0.1:8001/mcp` or other host-visible URLs.
+When using the local Python workflow, keep `AGENT_API_BASE_URL=http://127.0.0.1:8000` or another host-visible API URL.
 
 ## Development-only mock routes
 
@@ -194,9 +186,7 @@ After startup, verify:
 - logging into Swagger works through Keycloak when `OIDC_ENABLED=true`
 - `GET /v1/platforms` works with a read role token
 - `POST /v1/platforms` is forbidden for the read role and allowed for the admin role
-- `POST /mcp` is rejected without a token and accepted with a read role token
-- `POST /v1/agent/chat` is rejected without a token and accepted with a read role token
-- `uv run fastmcp list http://localhost:8001/mcp --resources --prompts --auth "Bearer <token>"` returns tools, resources, and prompts
+- `POST /v1/agent/chat` responds without OIDC validation in the agent service
 
 ## Local cleanup
 

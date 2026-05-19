@@ -5,10 +5,11 @@ from typing import Any
 from app.agent.config import AgentSettings
 from app.agent.core.types import AgentRunner, ProgressCallback
 from app.agent.langchain.prompts import REFLECTION_PROMPT, SYSTEM_PROMPT
+from app.agent.tools import build_agent_tools
 
 
 class LangChainAgentRunnerFactory:
-    """Build LangChain agents connected to the Washing Machine MCP gateway."""
+    """Build LangChain agents connected to direct Washing Machine tools."""
 
     def __init__(self, settings: AgentSettings) -> None:
         """Store runtime settings."""
@@ -17,12 +18,10 @@ class LangChainAgentRunnerFactory:
     async def create(self, authorization: str | None, progress: ProgressCallback) -> AgentRunner:
         """Build one request-scoped LangChain agent."""
         from langchain.agents import create_agent
-        from langchain_mcp_adapters.client import MultiServerMCPClient
         from langchain_openai import ChatOpenAI
 
-        client = MultiServerMCPClient({"washing_machine": self._mcp_client_config(authorization)})
-        await progress("Loading Washing Machine MCP tools.")
-        tools = await client.get_tools()
+        await progress("Loading Washing Machine agent tools.")
+        tools = build_agent_tools(self._settings, authorization)
 
         model = ChatOpenAI(**self._model_kwargs())
         prompt = f"{SYSTEM_PROMPT}\n\n{REFLECTION_PROMPT}"
@@ -32,16 +31,6 @@ class LangChainAgentRunnerFactory:
             system_prompt=prompt,
             name="washing_machine_agent",
         )
-
-    def _mcp_client_config(self, authorization: str | None) -> dict[str, Any]:
-        """Return the MCP client config for one request."""
-        config: dict[str, Any] = {
-            "url": self._settings.agent_mcp_url,
-            "transport": "streamable_http",
-        }
-        if authorization:
-            config["headers"] = {"Authorization": authorization}
-        return config
 
     def _model_kwargs(self) -> dict[str, Any]:
         """Return ChatOpenAI kwargs from settings."""

@@ -114,7 +114,7 @@ class AgentService:
 
         trace.reflection_note(
             "control",
-            "Intent accepted as read-only; MCP authorization will be forwarded when present.",
+            "Intent accepted as read-only; caller Authorization header will be forwarded when present.",
         )
         return await self._runner_factory.create(self._authorization(request), record_progress)
 
@@ -145,7 +145,7 @@ class AgentService:
         return message
 
     def _execution_error(self, trace: AgentTrace) -> str:
-        return "The agent could not complete the request. Check agent, LLM, and MCP connectivity."
+        return "The agent could not complete the request. Check agent, LLM, and API connectivity."
 
     def _authorization(self, request: Request | None) -> str | None:
         if request is None:

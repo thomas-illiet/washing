@@ -1,4 +1,4 @@
-"""OIDC runtime settings shared by the API and MCP runtimes."""
+"""OIDC runtime settings shared by API and agent runtimes."""
 
 from functools import lru_cache
 from typing import Annotated

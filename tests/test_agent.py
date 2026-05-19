@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from app.agent.config.settings import AgentSettings, get_agent_settings
 from app.agent.core.service import AgentService
 from app.agent.core.types import ProgressCallback
+from app.agent.langchain.prompts import REFLECTION_PROMPT, SYSTEM_PROMPT
 from app.agent.main import create_app
-from internal.infra.auth import clear_oidc_caches
 
 
 class FakeMessage:
@@ -54,13 +54,13 @@ class FakeRunnerFactory:
     async def create(self, authorization: str | None, progress: ProgressCallback) -> FakeRunner:
         self.calls += 1
         self.authorization = authorization
-        await progress("Loaded fake MCP tools.")
+        await progress("Loaded fake agent tools.")
         return FakeRunner()
 
 
 def _settings() -> AgentSettings:
     return AgentSettings(
-        agent_mcp_url="http://mcp.test/mcp",
+        agent_api_base_url="http://api.test",
         agent_llm_model="test-model",
         agent_llm_api_key="",
     )
@@ -68,9 +68,20 @@ def _settings() -> AgentSettings:
 
 def _client(factory: FakeRunnerFactory) -> TestClient:
     get_agent_settings.cache_clear()
-    clear_oidc_caches()
     service = AgentService(_settings(), runner_factory=factory)
     return TestClient(create_app(agent_service=service))
+
+
+def test_agent_prompt_guides_business_tool_use_without_language_detection() -> None:
+    """The agent prompt should improve tool selection without reintroducing language detection."""
+    prompt = f"{SYSTEM_PROMPT}\n\n{REFLECTION_PROMPT}"
+
+    assert "Answer in the language" not in prompt
+    assert "latest message" not in prompt
+    assert "Resolve ambiguous machine or application identifiers" in prompt
+    assert "Prefer capacity review tools" in prompt
+    assert "Prefer optimization summary/detail tools" in prompt
+    assert "Keep raw JSON out of the final answer" in prompt
 
 
 def test_agent_chat_returns_answer_with_controlled_reflection() -> None:

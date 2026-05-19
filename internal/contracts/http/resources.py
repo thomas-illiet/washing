@@ -440,7 +440,7 @@ class ApplicationOptimizationSummaryRead(ApiModel):
 
 
 class MachineDetailRead(ApiModel):
-    """Machine detail used by chat-first MCP responses."""
+    """Machine detail used by chat-first agent responses."""
     machine: MachineRead
     latest_metrics: MachineMetricLatestRead
     current_optimization: MachineOptimizationRead | None = None

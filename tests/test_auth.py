@@ -22,8 +22,6 @@ from app.agent.main import create_app as create_agent_app
 from app.agent.api.schemas import AgentChatResponse
 from app.api.deps import get_db
 from app.api.main import create_app as create_api_app
-from app.mcp.main import create_app as create_mcp_app
-from app.mcp.config import get_settings as get_mcp_settings
 from internal.infra.auth import clear_oidc_caches
 from internal.infra.config.settings import get_settings
 
@@ -237,53 +235,26 @@ def test_oidc_supports_custom_role_names(
     assert created.json()["name"] == "GCP"
 
 
-def test_mcp_requires_a_user_token_when_oidc_is_enabled(
-    monkeypatch: pytest.MonkeyPatch,
-    oidc_provider: FakeOIDCProvider,
-) -> None:
-    """The MCP transport should require an authenticated user once OIDC is enabled."""
-    monkeypatch.setenv("OIDC_ENABLED", "true")
-    monkeypatch.setenv("OIDC_ISSUER_URL", oidc_provider.issuer)
-    monkeypatch.setenv("OIDC_DISCOVERY_URL", f"{oidc_provider.issuer}/.well-known/openid-configuration")
-    clear_oidc_caches()
-    get_mcp_settings.cache_clear()
-    client = TestClient(create_mcp_app(), raise_server_exceptions=False)
-
-    assert client.get("/health").status_code == 200
-    assert client.post("/mcp").status_code == 401
-    authorized = client.post(
-        "/mcp",
-        headers={"Authorization": f"Bearer {oidc_provider.issue_token(roles=['user'])}"},
-    )
-    assert authorized.status_code != 401
-
-
 class FakeAgentService:
-    """Small agent service replacement for auth middleware tests."""
+    """Small agent service replacement for agent app tests."""
 
     async def chat(self, _payload, _request) -> AgentChatResponse:
         return AgentChatResponse(status="completed", message="ok")
 
 
-def test_agent_requires_a_user_token_when_oidc_is_enabled(
+def test_agent_does_not_validate_oidc_when_oidc_is_enabled(
     monkeypatch: pytest.MonkeyPatch,
-    oidc_provider: FakeOIDCProvider,
 ) -> None:
-    """The dedicated agent service should accept read-role users for POST chat."""
+    """OIDC is intentionally owned outside the agent runtime for now."""
     monkeypatch.setenv("OIDC_ENABLED", "true")
-    monkeypatch.setenv("OIDC_ISSUER_URL", oidc_provider.issuer)
-    monkeypatch.setenv("OIDC_DISCOVERY_URL", f"{oidc_provider.issuer}/.well-known/openid-configuration")
+    monkeypatch.setenv("OIDC_ISSUER_URL", "https://issuer.example/realms/washing-machine")
     clear_oidc_caches()
 
     client = TestClient(create_agent_app(agent_service=FakeAgentService()), raise_server_exceptions=False)
-    reader_headers = {"Authorization": f"Bearer {oidc_provider.issue_token(roles=['user'])}"}
-    admin_headers = {"Authorization": f"Bearer {oidc_provider.issue_token(roles=['admin'])}"}
     body = {"messages": [{"role": "user", "content": "Review machine 42"}]}
 
     assert client.get("/health").status_code == 200
-    assert client.post("/v1/agent/chat", json=body).status_code == 401
-    assert client.post("/v1/agent/chat", json=body, headers=admin_headers).status_code == 200
-    assert client.post("/v1/agent/chat", json=body, headers=reader_headers).status_code == 200
+    assert client.post("/v1/agent/chat", json=body).status_code == 200
 
 
 def _free_tcp_port() -> int:

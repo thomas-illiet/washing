@@ -12,7 +12,7 @@ This directory is the long-form documentation for the project. The root [README]
 6. [Operations](./operations.md)
 7. [Celery Task Map](./celery-task-map.md)
 8. [Agent Service](./agent-service.md)
-9. [OpenWebUI System Prompt](./openwebui-system-prompt.md)
+9. [OpenWebUI Agent Usage](./openwebui-agent.md)
 
 ## Document map
 
@@ -24,7 +24,7 @@ This directory is the long-form documentation for the project. The root [README]
 - [Operations](./operations.md): migrations, logs, health checks, troubleshooting, and maintenance routines
 - [Celery Task Map](./celery-task-map.md): full task inventory and enqueue flow
 - [Agent Service](./agent-service.md): dedicated LangChain service with read-only control, bounded reflection, and SSE streaming
-- [OpenWebUI System Prompt](./openwebui-system-prompt.md): ready-to-paste system prompt for a chat connected to the read-only MCP gateway
+- [OpenWebUI Agent Usage](./openwebui-agent.md): practical guide for calling the dedicated agent service from OpenWebUI
 
 ## Source-of-truth files
 
