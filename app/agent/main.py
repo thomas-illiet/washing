@@ -11,8 +11,6 @@ from app.agent.config import get_agent_settings
 from app.agent.core.service import AgentService
 from internal.infra.observability import configure_uvicorn_access_log_filter
 
-API_V1_PREFIX = "/v1"
-
 
 def create_app(agent_service: AgentService | None = None) -> FastAPI:
     """Create the dedicated agent FastAPI app."""
@@ -23,7 +21,7 @@ def create_app(agent_service: AgentService | None = None) -> FastAPI:
         description="Dedicated LangChain agent service for Washing Machine.",
         docs_url=None,
         redoc_url=None,
-        openapi_url=f"{API_V1_PREFIX}/openapi.json",
+        openapi_url="/openapi.json",
     )
     app.state.agent_service = agent_service or AgentService(settings)
 
@@ -32,13 +30,13 @@ def create_app(agent_service: AgentService | None = None) -> FastAPI:
         """Public health endpoint."""
         return {"status": "ok"}
 
-    @app.post(f"{API_V1_PREFIX}/agent/chat", response_model=AgentChatResponse)
+    @app.post("/agent/chat", response_model=AgentChatResponse)
     async def chat(payload: AgentChatRequest, request: Request) -> AgentChatResponse:
         """Run one non-streaming LangChain agent turn."""
         service: AgentService = request.app.state.agent_service
         return await service.chat(payload, request)
 
-    @app.post(f"{API_V1_PREFIX}/agent/chat/stream")
+    @app.post("/agent/chat/stream")
     async def chat_stream(payload: AgentChatRequest, request: Request) -> StreamingResponse:
         """Run one streaming LangChain agent turn as Server-Sent Events."""
         service: AgentService = request.app.state.agent_service

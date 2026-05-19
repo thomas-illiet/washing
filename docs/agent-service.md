@@ -8,7 +8,7 @@ It is not an OpenWebUI Pipe or Pipeline. OpenWebUI, a product UI, or any HTTP cl
 
 ```text
 Client
-  -> Agent service /v1/agent/chat or /v1/agent/chat/stream
+  -> Agent service /agent/chat or /agent/chat/stream
   -> LangChain create_agent
   -> Agent-owned StructuredTool registry
   -> Washing Machine API
@@ -36,8 +36,8 @@ Tools are grouped by category in the registry and exposed to LangChain with cate
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Public health probe. |
-| `POST /v1/agent/chat` | Non-streaming chat turn returning JSON. |
-| `POST /v1/agent/chat/stream` | Streaming chat turn returning Server-Sent Events. |
+| `POST /agent/chat` | Non-streaming chat turn returning JSON. |
+| `POST /agent/chat/stream` | Streaming chat turn returning Server-Sent Events. |
 
 The agent service does not validate OIDC tokens in v1. Keep authentication at the API gateway, reverse proxy, OpenWebUI, or another upstream layer for now. If the caller sends an `Authorization` header, the agent forwards it unchanged to the API so downstream reads can keep the caller context.
 
@@ -76,7 +76,7 @@ Only `user` and `assistant` messages are accepted. Server-side memory is intenti
 
 ## Streaming Events
 
-`POST /v1/agent/chat/stream` returns `text/event-stream`.
+`POST /agent/chat/stream` returns `text/event-stream`.
 
 | Event | Meaning |
 | --- | --- |
@@ -134,7 +134,7 @@ uv run uvicorn app.agent.main:app --reload --port 8002
 1. Start the API.
 2. Start the agent service.
 3. Verify `GET http://localhost:8002/health`.
-4. Call `POST /v1/agent/chat`.
+4. Call `POST /agent/chat`.
 5. Ask a machine/application capacity question and confirm agent tools are used.
 6. Ask for a forbidden sync/run/update action and confirm the service refuses it.
-7. Call `/v1/agent/chat/stream` and confirm `processing`, `reflection`, `token`, and `final` events are consumable by the client.
+7. Call `/agent/chat/stream` and confirm `processing`, `reflection`, `token`, and `final` events are consumable by the client.

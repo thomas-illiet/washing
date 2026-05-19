@@ -90,7 +90,7 @@ def test_agent_chat_returns_answer_with_controlled_reflection() -> None:
     client = _client(factory)
 
     response = client.post(
-        "/v1/agent/chat",
+        "/agent/chat",
         json={"messages": [{"role": "user", "content": "Combien de CPU recuperer pour la machine 42 ?"}]},
         headers={"Authorization": "Bearer user-token"},
     )
@@ -105,13 +105,27 @@ def test_agent_chat_returns_answer_with_controlled_reflection() -> None:
     assert factory.authorization == "Bearer user-token"
 
 
+def test_agent_no_longer_exposes_v1_chat_route() -> None:
+    """The dedicated agent service should not expose a /v1 route prefix."""
+    factory = FakeRunnerFactory()
+    client = _client(factory)
+
+    response = client.post(
+        "/v1/agent/chat",
+        json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
+    )
+
+    assert response.status_code == 404
+    assert factory.calls == 0
+
+
 def test_agent_chat_refuses_write_or_execution_intent_before_llm() -> None:
     """Explicit sync/run/write requests should be refused before model execution."""
     factory = FakeRunnerFactory()
     client = _client(factory)
 
     response = client.post(
-        "/v1/agent/chat",
+        "/agent/chat",
         json={"messages": [{"role": "user", "content": "Synchronise les providers maintenant"}]},
     )
 
@@ -129,7 +143,7 @@ def test_agent_stream_emits_processing_reflection_tokens_and_final() -> None:
     client = _client(factory)
 
     response = client.post(
-        "/v1/agent/chat/stream",
+        "/agent/chat/stream",
         json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
     )
 

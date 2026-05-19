@@ -53,8 +53,8 @@ Le Postgres local utilise une seule base `washing_machine`, avec le schéma `app
 
 - API : `http://localhost:8000`
 - Swagger : `http://localhost:8000/`
-- Agent : `http://localhost:8002/v1/agent/chat`
-- Agent stream : `http://localhost:8002/v1/agent/chat/stream`
+- Agent : `http://localhost:8002/agent/chat`
+- Agent stream : `http://localhost:8002/agent/chat/stream`
 - Agent health : `http://localhost:8002/health`
 - Keycloak : `http://localhost:8080`
 - Flower : `http://localhost:5555`
@@ -95,7 +95,7 @@ Après le démarrage, tu peux vérifier :
 - un token lecture peut appeler `GET /v1/platforms`
 - un token lecture reçoit `403` sur `POST /v1/platforms`
 - un token admin peut créer une plateforme
-- `POST /v1/agent/chat` répond sans validation OIDC côté agent
+- `POST /agent/chat` répond sans validation OIDC côté agent
 
 ## Commandes utiles
 

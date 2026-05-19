@@ -67,8 +67,8 @@ It also initializes a shared Postgres database named `washing_machine` with sepa
 
 - API: `http://localhost:8000`
 - Swagger shell: `http://localhost:8000/`
-- Agent: `http://localhost:8002/v1/agent/chat`
-- Agent stream: `http://localhost:8002/v1/agent/chat/stream`
+- Agent: `http://localhost:8002/agent/chat`
+- Agent stream: `http://localhost:8002/agent/chat/stream`
 - Agent health: `http://localhost:8002/health`
 - Keycloak: `http://localhost:8080`
 - Flower: `http://localhost:5555`
@@ -186,7 +186,7 @@ After startup, verify:
 - logging into Swagger works through Keycloak when `OIDC_ENABLED=true`
 - `GET /v1/platforms` works with a read role token
 - `POST /v1/platforms` is forbidden for the read role and allowed for the admin role
-- `POST /v1/agent/chat` responds without OIDC validation in the agent service
+- `POST /agent/chat` responds without OIDC validation in the agent service
 
 ## Local cleanup
 

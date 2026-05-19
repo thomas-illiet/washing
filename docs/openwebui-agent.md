@@ -139,7 +139,7 @@ class Pipe:
     async def _ask_agent(self, messages: list[dict[str, str]]) -> str:
         async with httpx.AsyncClient(timeout=self.valves.REQUEST_TIMEOUT_SECONDS) as client:
             response = await client.post(
-                f"{self.valves.AGENT_BASE_URL.rstrip('/')}/v1/agent/chat",
+                f"{self.valves.AGENT_BASE_URL.rstrip('/')}/agent/chat",
                 json={
                     "messages": messages,
                     "include_reflection": self.valves.INCLUDE_REFLECTION,
@@ -159,7 +159,7 @@ class Pipe:
         async with httpx.AsyncClient(timeout=None) as client:
             async with client.stream(
                 "POST",
-                f"{self.valves.AGENT_BASE_URL.rstrip('/')}/v1/agent/chat/stream",
+                f"{self.valves.AGENT_BASE_URL.rstrip('/')}/agent/chat/stream",
                 json={
                     "messages": messages,
                     "include_reflection": self.valves.INCLUDE_REFLECTION,
@@ -263,8 +263,8 @@ The OpenWebUI adapter should contain only transport glue. Business logic, tool s
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Agent health probe |
-| `POST /v1/agent/chat` | Non-streaming chat request |
-| `POST /v1/agent/chat/stream` | Server-Sent Events streaming chat request |
+| `POST /agent/chat` | Non-streaming chat request |
+| `POST /agent/chat/stream` | Server-Sent Events streaming chat request |
 
 Local defaults:
 
@@ -310,7 +310,7 @@ OpenWebUI should display `message` as the assistant answer. `processing`, `refle
 
 ## Streaming Response
 
-`POST /v1/agent/chat/stream` returns `text/event-stream`.
+`POST /agent/chat/stream` returns `text/event-stream`.
 
 | Event | OpenWebUI behavior |
 | --- | --- |
@@ -334,7 +334,7 @@ event: final
 data: {"status":"completed","message":"The machine is oversized.","tool_calls":[],"processing":[],"reflection":[],"warnings":[]}
 ```
 
-Prefer streaming in OpenWebUI if the adapter supports SSE. Fall back to `POST /v1/agent/chat` otherwise.
+Prefer streaming in OpenWebUI if the adapter supports SSE. Fall back to `POST /agent/chat` otherwise.
 
 ## Adapter Responsibilities
 
@@ -342,8 +342,8 @@ The OpenWebUI adapter should:
 
 - map OpenWebUI messages to the agent `messages` array
 - keep only `user` and `assistant` messages
-- call `/v1/agent/chat/stream` when streaming is enabled
-- call `/v1/agent/chat` when streaming is not available
+- call `/agent/chat/stream` when streaming is enabled
+- call `/agent/chat` when streaming is not available
 - forward `Authorization` only if OpenWebUI or an upstream layer intentionally provides one
 - return only the agent answer text to normal chat users
 
@@ -379,7 +379,7 @@ async def ask_agent(messages, authorization=None):
 
     async with httpx.AsyncClient(timeout=60) as client:
         response = await client.post(
-            f"{AGENT_BASE_URL}/v1/agent/chat",
+            f"{AGENT_BASE_URL}/agent/chat",
             json={"messages": to_agent_messages(messages), "include_reflection": False},
             headers=headers,
         )
@@ -410,7 +410,7 @@ async def stream_agent(messages, authorization=None):
     async with httpx.AsyncClient(timeout=None) as client:
         async with client.stream(
             "POST",
-            f"{AGENT_BASE_URL}/v1/agent/chat/stream",
+            f"{AGENT_BASE_URL}/agent/chat/stream",
             json={"messages": to_agent_messages(messages), "include_reflection": False},
             headers=headers,
         ) as response:
@@ -457,7 +457,7 @@ Use one selectable OpenWebUI model/function name, for example:
 | OpenWebUI cannot reach the agent | Wrong network URL | Use `http://agent:8002` from Docker, `http://localhost:8002` from host |
 | Agent returns failed response | LLM or API unreachable | Check agent logs and `AGENT_API_BASE_URL` |
 | Product data calls fail with 401/403 | API requires auth and no valid header was forwarded | Configure auth upstream and intentional `Authorization` forwarding |
-| No streaming tokens | Adapter is calling non-streaming endpoint or not parsing SSE | Use `/v1/agent/chat/stream` and handle `event:` plus `data:` lines |
+| No streaming tokens | Adapter is calling non-streaming endpoint or not parsing SSE | Use `/agent/chat/stream` and handle `event:` plus `data:` lines |
 | Agent refuses an action | Request asks for write/sync/run/update behavior | This is expected; the agent is read-only |
 
 ## Official OpenWebUI References

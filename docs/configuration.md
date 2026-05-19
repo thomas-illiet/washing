@@ -85,7 +85,7 @@ Agent behavior notes:
 
 - the agent is read-only and uses internal LangChain tools for product data
 - reflection is a bounded audit trail, not hidden chain-of-thought
-- `/v1/agent/chat/stream` emits Server-Sent Events for processing, reflection, token, final, and error frames
+- `/agent/chat/stream` emits Server-Sent Events for processing, reflection, token, final, and error frames
 - `AGENT_LLM_API_KEY` should never be committed with a real value
 
 ## Scheduler and batching settings

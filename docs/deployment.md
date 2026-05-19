@@ -142,7 +142,7 @@ After rollout:
 - check `GET /health`
 - verify Swagger login if OIDC is enabled
 - verify a read token can call one GET endpoint
-- verify `POST /v1/agent/chat` responds through the chosen upstream access path
+- verify `POST /agent/chat` responds through the chosen upstream access path
 - verify an admin token can trigger one manual task
 - verify worker and beat metrics are visible to Prometheus
 

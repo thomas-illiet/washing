@@ -254,7 +254,7 @@ def test_agent_does_not_validate_oidc_when_oidc_is_enabled(
     body = {"messages": [{"role": "user", "content": "Review machine 42"}]}
 
     assert client.get("/health").status_code == 200
-    assert client.post("/v1/agent/chat", json=body).status_code == 200
+    assert client.post("/agent/chat", json=body).status_code == 200
 
 
 def _free_tcp_port() -> int:
