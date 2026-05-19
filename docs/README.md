@@ -11,6 +11,7 @@ This directory is the long-form documentation for the project. The root [README]
 5. [Deployment](./deployment.md)
 6. [Operations](./operations.md)
 7. [Celery Task Map](./celery-task-map.md)
+8. [OpenWebUI System Prompt](./openwebui-system-prompt.md)
 
 ## Document map
 
@@ -21,6 +22,7 @@ This directory is the long-form documentation for the project. The root [README]
 - [Deployment](./deployment.md): image, runtime topology, rollout order, scaling notes, and production checklist
 - [Operations](./operations.md): migrations, logs, health checks, troubleshooting, and maintenance routines
 - [Celery Task Map](./celery-task-map.md): full task inventory and enqueue flow
+- [OpenWebUI System Prompt](./openwebui-system-prompt.md): ready-to-paste system prompt for a chat connected to the read-only MCP gateway
 
 ## Source-of-truth files
 
