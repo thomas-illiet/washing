@@ -6,6 +6,9 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+AGENT_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+
+
 class AgentSettings(BaseSettings):
     """Typed runtime settings for the dedicated LangChain agent service."""
 
@@ -22,6 +25,9 @@ class AgentSettings(BaseSettings):
     agent_reflection_enabled: bool = True
     agent_progress_enabled: bool = True
     agent_name: str = "Washing Machine Agent"
+    agent_log_level: str = "INFO"
+    agent_prometheus_enabled: bool = True
+    agent_prometheus_path: str = "/metrics"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -53,6 +59,26 @@ class AgentSettings(BaseSettings):
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("agent_api_base_url must not be empty")
+        return cleaned
+
+    @field_validator("agent_log_level")
+    @classmethod
+    def validate_log_level(cls, value: str) -> str:
+        """Normalize and validate the agent log level."""
+        cleaned = value.strip().upper()
+        if cleaned not in AGENT_LOG_LEVELS:
+            raise ValueError("agent_log_level must be one of DEBUG, INFO, WARNING, ERROR, CRITICAL")
+        return cleaned
+
+    @field_validator("agent_prometheus_path")
+    @classmethod
+    def validate_prometheus_path(cls, value: str) -> str:
+        """Require an absolute unprefixed scrape path."""
+        cleaned = value.strip()
+        if not cleaned.startswith("/"):
+            raise ValueError("agent_prometheus_path must start with /")
+        if "?" in cleaned or "#" in cleaned:
+            raise ValueError("agent_prometheus_path must not include query string or fragment")
         return cleaned
 
 

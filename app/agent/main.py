@@ -9,14 +9,21 @@ from app.agent.api.schemas import AgentChatRequest, AgentChatResponse
 from app.agent.api.sse import sse_event
 from app.agent.config import get_agent_settings
 from app.agent.core.diagnostics import run_diagnostics
+from app.agent.core.logging_config import configure_agent_logging
 from app.agent.core.service import AgentService
-from internal.infra.observability import configure_uvicorn_access_log_filter
+from internal.infra.observability import agent_prometheus_http_middleware, configure_uvicorn_access_log_filter
+from internal.infra.observability.prometheus import prometheus_response
 
 
 def create_app(agent_service: AgentService | None = None) -> FastAPI:
     """Create the dedicated agent FastAPI app."""
-    configure_uvicorn_access_log_filter({"/health", "/health/deep"})
     settings = get_agent_settings()
+    configure_agent_logging(settings.agent_log_level)
+    hidden_access_paths = {"/health", "/health/deep"}
+    if settings.agent_prometheus_enabled:
+        hidden_access_paths.add(settings.agent_prometheus_path)
+    configure_uvicorn_access_log_filter(hidden_access_paths)
+
     app = FastAPI(
         title=settings.agent_name,
         description="Dedicated LangChain agent service for Washing Machine.",
@@ -24,7 +31,12 @@ def create_app(agent_service: AgentService | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json",
     )
+    app.state.agent_settings = settings
     app.state.agent_service = agent_service or AgentService(settings)
+    app.middleware("http")(agent_prometheus_http_middleware)
+
+    if settings.agent_prometheus_enabled:
+        app.add_api_route(settings.agent_prometheus_path, prometheus_response, methods=["GET"], include_in_schema=False)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

@@ -71,6 +71,7 @@ It also initializes a shared Postgres database named `washing_machine` with sepa
 - Agent stream: `http://localhost:8002/agent/chat/stream`
 - Agent health: `http://localhost:8002/health`
 - Agent diagnostics: `http://localhost:8002/health/deep`
+- Agent metrics: `http://localhost:8002/metrics`
 - Keycloak: `http://localhost:8080`
 - Flower: `http://localhost:5555`
 - Grafana: `http://localhost:3000`
@@ -182,7 +183,8 @@ uv run pytest tests/test_auth.py tests/test_api.py -q
 After startup, verify:
 
 - `GET /health` returns `200`
-- `GET /metrics` returns `200` when Prometheus API exposure is enabled
+- `GET /metrics` returns `200` on the API when Prometheus API exposure is enabled
+- `GET http://localhost:8002/metrics` returns `200` when agent Prometheus exposure is enabled
 - `GET /` serves the Swagger HTML shell
 - logging into Swagger works through Keycloak when `OIDC_ENABLED=true`
 - `GET /v1/platforms` works with a read role token

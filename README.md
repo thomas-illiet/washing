@@ -57,6 +57,7 @@ Le Postgres local utilise une seule base `washing_machine`, avec le schéma `app
 - Agent stream : `http://localhost:8002/agent/chat/stream`
 - Agent health : `http://localhost:8002/health`
 - Agent diagnostics : `http://localhost:8002/health/deep`
+- Agent metrics : `http://localhost:8002/metrics`
 - Keycloak : `http://localhost:8080`
 - Flower : `http://localhost:5555`
 - Grafana : `http://localhost:3000`
@@ -79,7 +80,7 @@ Les usernames, prénoms, noms et emails sont définis dans l’import Keycloak l
 - `/health` reste public sur l’API.
 - `/health` reste public sur le service agent.
 - Le service agent est read-only, utilise des tools LangChain internes, et ne valide pas OIDC en v1.
-- `/metrics` reste public côté API pour Prometheus.
+- `/metrics` reste public côté API et agent pour Prometheus.
 - `APP_ENV=dev` expose les routes mock dans Swagger.
 - Les connecteurs placeholder peuvent être valides et retourner zéro donnée sans erreur.
 - La table `applications` est une projection dérivée de `machines`, pas la source de vérité.

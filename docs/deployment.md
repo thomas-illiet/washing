@@ -87,7 +87,7 @@ For shared environments, either:
 | Port | Service | Notes |
 | --- | --- | --- |
 | `8000` | API | Public REST API and Swagger |
-| `8002` | Agent | LangChain agent JSON and SSE endpoints |
+| `8002` | Agent | LangChain agent JSON, SSE, health, and metrics endpoints |
 | `8080` | Keycloak | Local OIDC provider |
 | `5432` | Postgres | Shared application and Keycloak database |
 | `6379` | Redis | Celery broker |
@@ -144,6 +144,7 @@ After rollout:
 - verify Swagger login if OIDC is enabled
 - verify a read token can call one GET endpoint
 - verify `POST /agent/chat` responds through the chosen upstream access path
+- verify agent metrics are visible to Prometheus
 - verify an admin token can trigger one manual task
 - verify worker and beat metrics are visible to Prometheus
 

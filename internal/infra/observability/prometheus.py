@@ -1,4 +1,4 @@
-"""Prometheus metrics exposed by the API and Celery runtimes."""
+"""Prometheus metrics exposed by the API, agent, and Celery runtimes."""
 
 from time import perf_counter
 from typing import Literal
@@ -19,6 +19,16 @@ HTTP_REQUESTS_TOTAL = Counter(
 HTTP_REQUEST_DURATION_SECONDS = Histogram(
     "api_http_request_duration_seconds",
     "API HTTP request duration in seconds.",
+    ["method", "route"],
+)
+AGENT_HTTP_REQUESTS_TOTAL = Counter(
+    "agent_http_requests_total",
+    "Total agent HTTP requests.",
+    ["method", "route", "status_code"],
+)
+AGENT_HTTP_REQUEST_DURATION_SECONDS = Histogram(
+    "agent_http_request_duration_seconds",
+    "Agent HTTP request duration in seconds.",
     ["method", "route"],
 )
 
@@ -55,6 +65,21 @@ AGENT_TOOL_DURATION_SECONDS = Histogram(
     "Agent tool call duration in seconds.",
     ["tool_name", "status"],
 )
+AGENT_CHAT_REQUESTS_TOTAL = Counter(
+    "agent_chat_requests_total",
+    "Total agent chat executions by mode and final status.",
+    ["mode", "status", "failure_category"],
+)
+AGENT_CHAT_DURATION_SECONDS = Histogram(
+    "agent_chat_duration_seconds",
+    "Agent chat execution duration in seconds.",
+    ["mode", "status", "failure_category"],
+)
+AGENT_CHAT_IN_PROGRESS = Gauge(
+    "agent_chat_in_progress",
+    "Agent chat executions currently running.",
+    ["mode"],
+)
 
 _TASK_START_TIMES: dict[str, float] = {}
 _CELERY_SIGNALS_REGISTERED = False
@@ -82,10 +107,30 @@ def observe_api_request(method: str, route: str, status_code: int, duration_seco
     HTTP_REQUEST_DURATION_SECONDS.labels(method=method, route=route).observe(duration_seconds)
 
 
+def observe_agent_http_request(method: str, route: str, status_code: int, duration_seconds: float) -> None:
+    """Record one completed agent HTTP request in Prometheus metrics."""
+    labels = {"method": method, "route": route, "status_code": str(status_code)}
+    AGENT_HTTP_REQUESTS_TOTAL.labels(**labels).inc()
+    AGENT_HTTP_REQUEST_DURATION_SECONDS.labels(method=method, route=route).observe(duration_seconds)
+
+
 def observe_agent_tool_call(tool_name: str, status: str, duration_seconds: float) -> None:
     """Record one completed agent tool call in Prometheus metrics."""
     AGENT_TOOL_CALLS_TOTAL.labels(tool_name=tool_name, status=status).inc()
     AGENT_TOOL_DURATION_SECONDS.labels(tool_name=tool_name, status=status).observe(duration_seconds)
+
+
+def start_agent_chat_request(mode: str) -> None:
+    """Mark one active agent chat execution."""
+    AGENT_CHAT_IN_PROGRESS.labels(mode=mode).inc()
+
+
+def finish_agent_chat_request(mode: str, status: str, failure_category: str, duration_seconds: float) -> None:
+    """Record one completed agent chat execution."""
+    AGENT_CHAT_IN_PROGRESS.labels(mode=mode).dec()
+    labels = {"mode": mode, "status": status, "failure_category": failure_category}
+    AGENT_CHAT_REQUESTS_TOTAL.labels(**labels).inc()
+    AGENT_CHAT_DURATION_SECONDS.labels(**labels).observe(duration_seconds)
 
 
 async def prometheus_http_middleware(request: Request, call_next):
@@ -102,6 +147,27 @@ async def prometheus_http_middleware(request: Request, call_next):
         return response
     finally:
         observe_api_request(
+            method=request.method,
+            route=route_template(request),
+            status_code=status_code,
+            duration_seconds=perf_counter() - started_at,
+        )
+
+
+async def agent_prometheus_http_middleware(request: Request, call_next):
+    """Middleware that records HTTP request metrics for agent routes."""
+    settings = getattr(request.app.state, "agent_settings", None)
+    if settings is None or not settings.agent_prometheus_enabled or request.url.path == settings.agent_prometheus_path:
+        return await call_next(request)
+
+    started_at = perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        observe_agent_http_request(
             method=request.method,
             route=route_template(request),
             status_code=status_code,

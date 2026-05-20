@@ -131,6 +131,80 @@ def test_agent_chat_returns_answer_with_controlled_reflection() -> None:
     assert factory.authorization == "Bearer user-token"
 
 
+def test_agent_prometheus_endpoint_exposes_http_and_chat_metrics() -> None:
+    """The agent scrape endpoint should expose HTTP and chat outcome metrics."""
+    client = _client(FakeRunnerFactory())
+
+    response = client.post(
+        "/agent/chat",
+        json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
+    )
+    assert response.status_code == 200
+
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+    assert "text/plain" in metrics.headers["content-type"]
+    body = metrics.text
+    assert "agent_http_requests_total" in body
+    assert 'route="/agent/chat"' in body
+    assert "agent_chat_requests_total" in body
+    assert 'mode="chat"' in body
+    assert 'status="completed"' in body
+    assert 'failure_category="none"' in body
+    assert "agent_chat_duration_seconds_count" in body
+    assert "agent_chat_in_progress" in body
+
+
+def test_agent_chat_records_refused_and_failed_metrics() -> None:
+    """Refused and failed chat outcomes should use stable metric labels."""
+    refused_client = _client(FakeRunnerFactory())
+    refused_response = refused_client.post(
+        "/agent/chat",
+        json={"messages": [{"role": "user", "content": "Synchronise les providers maintenant"}]},
+    )
+    assert refused_response.status_code == 200
+
+    failed_client = _client(FailingRunnerFactory())
+    failed_response = failed_client.post(
+        "/agent/chat",
+        json={"messages": [{"role": "user", "content": "Review capacity for machine 42"}]},
+    )
+    assert failed_response.status_code == 200
+
+    body = failed_client.get("/metrics").text
+    assert 'status="refused"' in body
+    assert 'failure_category="read_only_refusal"' in body
+    assert 'status="failed"' in body
+    assert 'failure_category="llm_provider_error"' in body
+
+
+def test_agent_prometheus_endpoint_can_be_disabled(monkeypatch) -> None:
+    """The agent metrics route should be absent when disabled."""
+    monkeypatch.setenv("AGENT_PROMETHEUS_ENABLED", "false")
+    get_agent_settings.cache_clear()
+
+    client = TestClient(
+        create_app(agent_service=AgentService(_settings(), runner_factory=FakeRunnerFactory())),
+    )
+
+    assert client.get("/metrics").status_code == 404
+    get_agent_settings.cache_clear()
+
+
+def test_agent_prometheus_endpoint_uses_custom_path(monkeypatch) -> None:
+    """The agent metrics route should honor AGENT_PROMETHEUS_PATH."""
+    monkeypatch.setenv("AGENT_PROMETHEUS_PATH", "/agent-metrics")
+    get_agent_settings.cache_clear()
+
+    client = TestClient(
+        create_app(agent_service=AgentService(_settings(), runner_factory=FakeRunnerFactory())),
+    )
+
+    assert client.get("/metrics").status_code == 404
+    assert client.get("/agent-metrics").status_code == 200
+    get_agent_settings.cache_clear()
+
+
 def test_agent_no_longer_exposes_v1_chat_route() -> None:
     """The dedicated agent service should not expose a /v1 route prefix."""
     factory = FakeRunnerFactory()
@@ -216,6 +290,11 @@ def test_agent_stream_emits_processing_reflection_tokens_and_final() -> None:
     assert "Capacity " in body
     assert "looks good." in body
     assert "event: final" in body
+
+    metrics = client.get("/metrics").text
+    assert 'mode="stream"' in metrics
+    assert 'status="completed"' in metrics
+    assert 'failure_category="none"' in metrics
 
 
 def test_agent_deep_health_reports_api_connectivity(monkeypatch) -> None:

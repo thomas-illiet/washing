@@ -88,7 +88,7 @@ flowchart TD
 - The agent service does not validate OIDC tokens in v1; place agent authentication in an upstream layer when needed
 - If present, the agent service forwards the caller's `Authorization` header unchanged to the API
 - `/health` stays public on API and agent
-- `/metrics` stays public on the API by design for Prometheus scraping
+- `/metrics` stays public on the API and agent by design for Prometheus scraping
 
 ## Main flows
 
@@ -171,7 +171,7 @@ See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 | --- | --- |
 | API `/metrics` | HTTP metrics for Prometheus |
 | Agent `/health` | Agent service health probe |
-| Agent tool metrics | Per-tool status and latency metrics exposed through API Prometheus scrape |
+| Agent `/metrics` | Agent HTTP, chat, stream, and tool metrics for Prometheus |
 | Worker exporter | Celery worker metrics |
 | Beat exporter | Beat scheduler metrics |
 | Flower | Live queue and task UI |

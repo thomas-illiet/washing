@@ -83,6 +83,9 @@ The local Compose stack points Keycloak at the same `washing_machine` PostgreSQL
 | `AGENT_REFLECTION_ENABLED` | `true` | Agent | Includes bounded audit/reflection notes in final JSON responses. |
 | `AGENT_PROGRESS_ENABLED` | `true` | Agent | Reserved runtime flag for progress behavior. |
 | `AGENT_NAME` | `Washing Machine Agent` | Agent | Service display name. |
+| `AGENT_LOG_LEVEL` | `INFO` | Agent | Agent application log level: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. |
+| `AGENT_PROMETHEUS_ENABLED` | `true` | Agent | Enables the agent Prometheus scrape route. |
+| `AGENT_PROMETHEUS_PATH` | `/metrics` | Agent | Unprefixed agent metrics route. |
 
 Agent behavior notes:
 
@@ -90,6 +93,7 @@ Agent behavior notes:
 - reflection is a bounded audit trail, not hidden chain-of-thought
 - `/agent/chat/stream` emits Server-Sent Events for processing, reflection, token, final, and error frames
 - `/health/deep` separates API reachability failures from optional live LLM failures
+- `/metrics` exposes agent HTTP, chat, stream, and tool metrics when `AGENT_PROMETHEUS_ENABLED=true`
 - `AGENT_LLM_API_KEY` should never be committed with a real value
 
 ## Scheduler and batching settings

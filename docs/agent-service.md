@@ -124,6 +124,9 @@ See [Configuration](./configuration.md) for the full variable list. The key sett
 - `AGENT_RECURSION_LIMIT`
 - `AGENT_REFLECTION_ENABLED`
 - `AGENT_PROGRESS_ENABLED`
+- `AGENT_LOG_LEVEL`
+- `AGENT_PROMETHEUS_ENABLED`
+- `AGENT_PROMETHEUS_PATH`
 
 For local Docker, set `AGENT_API_BASE_URL=http://api:8000`. For a local manual run, use `AGENT_API_BASE_URL=http://localhost:8000`.
 
@@ -141,7 +144,8 @@ uv run uvicorn app.agent.main:app --reload --port 8002
 3. Verify `GET http://localhost:8002/health`.
 4. Verify `GET http://localhost:8002/health/deep`.
 5. Optional: verify `GET http://localhost:8002/health/deep?include_llm=true`.
-6. Call `POST /agent/chat`.
-7. Ask a machine/application capacity question and confirm agent tools are used.
-8. Ask for a forbidden sync/run/update action and confirm the service refuses it.
-9. Call `/agent/chat/stream` and confirm `processing`, `reflection`, `token`, and `final` events are consumable by the client.
+6. Verify `GET http://localhost:8002/metrics`.
+7. Call `POST /agent/chat`.
+8. Ask a machine/application capacity question and confirm agent tools are used.
+9. Ask for a forbidden sync/run/update action and confirm the service refuses it.
+10. Call `/agent/chat/stream` and confirm `processing`, `reflection`, `token`, and `final` events are consumable by the client.

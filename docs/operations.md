@@ -59,7 +59,7 @@ docker compose restart agent
 - API task history: `GET /v1/worker/tasks`
 - API task detail: `GET /v1/worker/tasks/{task_id}`
 - Flower UI: `http://localhost:5555`
-- Prometheus metrics: API `/metrics` and Celery exporters
+- Prometheus metrics: API `/metrics`, agent `http://localhost:8002/metrics`, and Celery exporters
 
 ### Useful UI surfaces
 

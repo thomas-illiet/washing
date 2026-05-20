@@ -3,6 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
+from app.agent.config.settings import AgentSettings
 from internal.infra.auth import OIDCSettings
 from internal.infra.config.settings import Settings, get_settings
 from internal.infra.security import decrypt_json_value, encrypt_json_value
@@ -63,6 +64,35 @@ def test_resource_prices_default_to_zero(monkeypatch: pytest.MonkeyPatch) -> Non
     assert settings.resource_cpu_core_price == 0
     assert settings.resource_ram_gb_price == 0
     assert settings.resource_disk_gb_price == 0
+
+
+def test_agent_observability_settings_are_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Agent log level and Prometheus route should be configurable."""
+    monkeypatch.setenv("AGENT_LOG_LEVEL", "debug")
+    monkeypatch.setenv("AGENT_PROMETHEUS_ENABLED", "false")
+    monkeypatch.setenv("AGENT_PROMETHEUS_PATH", "/agent-metrics")
+
+    settings = AgentSettings(_env_file=None)
+
+    assert settings.agent_log_level == "DEBUG"
+    assert settings.agent_prometheus_enabled is False
+    assert settings.agent_prometheus_path == "/agent-metrics"
+
+
+def test_agent_log_level_rejects_unknown_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Agent log level should fail fast for unsupported values."""
+    monkeypatch.setenv("AGENT_LOG_LEVEL", "trace")
+
+    with pytest.raises(ValidationError):
+        AgentSettings(_env_file=None)
+
+
+def test_agent_prometheus_path_must_be_absolute(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Agent Prometheus path should stay an absolute local route."""
+    monkeypatch.setenv("AGENT_PROMETHEUS_PATH", "metrics")
+
+    with pytest.raises(ValidationError):
+        AgentSettings(_env_file=None)
 
 
 def test_resource_prices_must_not_be_negative(monkeypatch: pytest.MonkeyPatch) -> None:

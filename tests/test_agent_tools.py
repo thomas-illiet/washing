@@ -12,10 +12,12 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
 from prometheus_client import generate_latest
 
-from app.agent.config import AgentSettings
 from app.agent.capabilities import agent_tool_specs, agent_tool_specs_by_category, build_agent_tools
+from app.agent.config import AgentSettings, get_agent_settings
+from app.agent.main import create_app as create_agent_app
 
 
 EXPECTED_AGENT_TOOL_NAMES = {
@@ -486,8 +488,10 @@ def test_machine_metric_summary_tool_uses_split_metric_support() -> None:
     assert payload["data"]["last_date"] == "2026-05-19"
 
 
-def test_agent_tool_calls_emit_observability_metrics() -> None:
+def test_agent_tool_calls_emit_observability_metrics(monkeypatch) -> None:
     """Agent tool calls should emit Prometheus metrics."""
+    monkeypatch.setenv("AGENT_PROMETHEUS_ENABLED", "true")
+    get_agent_settings.cache_clear()
     app = FastAPI()
 
     @app.get("/v1/utilities/version")
@@ -499,10 +503,15 @@ def test_agent_tool_calls_emit_observability_metrics() -> None:
         payload = asyncio.run(tool.ainvoke({}))
 
     metrics = generate_latest().decode()
+    scrape = TestClient(create_agent_app()).get("/metrics")
     assert payload["status"] == "success"
     assert "agent_tool_calls_total" in metrics
     assert 'tool_name="product_version_get"' in metrics
     assert "agent_tool_duration_seconds_count" in metrics
+    assert scrape.status_code == 200
+    assert "agent_tool_calls_total" in scrape.text
+    assert 'tool_name="product_version_get"' in scrape.text
+    get_agent_settings.cache_clear()
 
 
 def _tool(name: str, base_url: str, authorization: str | None = None):

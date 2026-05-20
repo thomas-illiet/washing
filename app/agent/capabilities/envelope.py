@@ -40,7 +40,7 @@ async def envelope(
             error=None,
         ).model_dump(mode="json")
     except AgentToolInputError as exc:
-        logger.info("Agent tool %s rejected input: %s", tool_name, exc)
+        logger.warning("agent_tool_failed tool_name=%s failure_category=input_error error=%s", tool_name, exc)
         return AgentToolEnvelope(
             status="failed",
             message=_failure_message(success_message),
@@ -49,7 +49,7 @@ async def envelope(
             error=str(exc),
         ).model_dump(mode="json")
     except ProductAPIError as exc:
-        logger.info("Agent tool %s failed with downstream API error: %s", tool_name, exc)
+        logger.warning("agent_tool_failed tool_name=%s failure_category=product_api_error error=%s", tool_name, exc)
         return AgentToolEnvelope(
             status="failed",
             message=_failure_message(success_message),
@@ -58,7 +58,7 @@ async def envelope(
             error=str(exc),
         ).model_dump(mode="json")
     except Exception:
-        logger.exception("Agent tool %s failed with an unexpected error", tool_name)
+        logger.exception("agent_tool_failed tool_name=%s failure_category=unexpected_error", tool_name)
         return AgentToolEnvelope(
             status="failed",
             message=_failure_message(success_message),
