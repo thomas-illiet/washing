@@ -22,7 +22,7 @@ from app.agent.tools.api_operations.machines import (
     list_machine_optimizations,
     list_machines,
 )
-from app.agent.tools.api_operations.metadata import get_product_version
+from app.agent.tools.api_operations.metadata import get_product_version, get_resource_prices
 from app.agent.tools.api_operations.platforms import get_platform, list_platforms
 
 __all__ = [
@@ -35,6 +35,7 @@ __all__ = [
     "get_machine_optimization",
     "get_platform",
     "get_product_version",
+    "get_resource_prices",
     "list_application_environments",
     "list_application_machines",
     "list_application_machines_by_name",

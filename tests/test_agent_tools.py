@@ -21,6 +21,7 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "platform_list",
     "platform_get",
     "product_version_get",
+    "resource_prices_get",
     "math_calculate",
     "application_list",
     "application_search",
@@ -62,6 +63,9 @@ EXPECTED_AGENT_TOOL_NAMES = {
 EXPECTED_AGENT_TOOL_CATEGORIES = {
     "metadata": {
         "product_version_get",
+    },
+    "utilities": {
+        "resource_prices_get",
     },
     "platforms": {
         "platform_list",
@@ -205,6 +209,15 @@ def test_langchain_tools_include_category_metadata() -> None:
         "category_path": "math",
     }
 
+    resource_prices_tool = _tool("resource_prices_get", "http://api.test")
+    assert resource_prices_tool.tags is not None
+    assert "category:utilities" in resource_prices_tool.tags
+    assert resource_prices_tool.metadata == {
+        "category": "utilities",
+        "subcategory": None,
+        "category_path": "utilities",
+    }
+
 
 def test_math_calculate_tool_handles_arithmetic_and_conversions() -> None:
     """The math tool should evaluate deterministic arithmetic."""
@@ -294,6 +307,28 @@ def test_agent_tool_forwards_authorization_and_wraps_paginated_response() -> Non
     assert payload["message"] == "Platforms listed."
     assert payload["data"] == {"items": [{"id": 7, "name": "MAIN"}], "offset": 0}
     assert payload["pagination"] == {"cursor": None, "page_size": 1, "total": 1}
+    assert payload["error"] is None
+
+
+def test_resource_prices_tool_calls_utilities_endpoint() -> None:
+    """The resource prices tool should call the product API utilities endpoint."""
+    app = FastAPI()
+    seen_authorization: list[str | None] = []
+
+    @app.get("/v1/utilities/resource-prices")
+    async def resource_prices(request: Request) -> JSONResponse:
+        seen_authorization.append(request.headers.get("authorization"))
+        return JSONResponse({"cpu_core_price": 12.5, "ram_gb_price": 3.25, "disk_gb_price": 0.08})
+
+    with LiveServer(app) as server:
+        tool = _tool("resource_prices_get", server.base_url, authorization="Bearer user-token")
+        payload = asyncio.run(tool.ainvoke({}))
+
+    assert seen_authorization == ["Bearer user-token"]
+    assert payload["status"] == "success"
+    assert payload["message"] == "Resource prices loaded."
+    assert payload["data"] == {"cpu_core_price": 12.5, "ram_gb_price": 3.25, "disk_gb_price": 0.08}
+    assert payload["pagination"] is None
     assert payload["error"] is None
 
 

@@ -246,6 +246,8 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "/v1/worker/tasks" in paths
     assert "/v1/worker/tasks/{task_id}" in paths
     assert "/v1/utilities/version" in paths
+    assert "/v1/utilities/resource-prices" in paths
+    assert paths["/v1/utilities/resource-prices"]["get"]["tags"] == ["Utilities"]
     assert "Health" not in tags
     assert tags == list(EXPECTED_OPENAPI_TAG_DESCRIPTIONS)
     assert tag_descriptions == EXPECTED_OPENAPI_TAG_DESCRIPTIONS
@@ -293,7 +295,9 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert paths["/v1/applications/{application_id}/optimizations"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/optimizations/summary"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/utilities/version"]["get"]["tags"] == ["Utilities"]
+    assert paths["/v1/utilities/resource-prices"]["get"]["tags"] == ["Utilities"]
     assert _response_schema_name(paths["/v1/utilities/version"]["get"]) == "ProductVersionRead"
+    assert _response_schema_name(paths["/v1/utilities/resource-prices"]["get"]) == "ResourcePricesRead"
     assert {param["name"] for param in paths["/v1/applications/sync"]["post"]["parameters"]} == {"type"}
     sync_responses = paths["/v1/applications/sync"]["post"]["responses"]
     assert "202" in sync_responses
@@ -366,6 +370,40 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "202" in paths["/v1/machines/provisioners/sync"]["post"]["responses"]
     assert "202" in paths["/v1/machines/providers/{provider_id}/run"]["post"]["responses"]
     assert "202" in paths["/v1/applications/{application_id}/metrics/sync"]["post"]["responses"]
+
+
+def test_resource_prices_returns_configured_values(client: TestClient, monkeypatch) -> None:
+    """The utilities API should expose configured resource unit prices."""
+    monkeypatch.setenv("RESOURCE_CPU_CORE_PRICE", "12.5")
+    monkeypatch.setenv("RESOURCE_RAM_GB_PRICE", "3.25")
+    monkeypatch.setenv("RESOURCE_DISK_GB_PRICE", "0.08")
+    get_settings.cache_clear()
+
+    response = client.get("/v1/utilities/resource-prices")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "cpu_core_price": 12.5,
+        "ram_gb_price": 3.25,
+        "disk_gb_price": 0.08,
+    }
+
+
+def test_resource_prices_returns_zero_values(client: TestClient, monkeypatch) -> None:
+    """The utilities API should return configured zero resource prices."""
+    monkeypatch.setenv("RESOURCE_CPU_CORE_PRICE", "0")
+    monkeypatch.setenv("RESOURCE_RAM_GB_PRICE", "0")
+    monkeypatch.setenv("RESOURCE_DISK_GB_PRICE", "0")
+    get_settings.cache_clear()
+
+    response = client.get("/v1/utilities/resource-prices")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "cpu_core_price": 0.0,
+        "ram_gb_price": 0.0,
+        "disk_gb_price": 0.0,
+    }
 
 
 def test_product_version_endpoint_reads_version_json(

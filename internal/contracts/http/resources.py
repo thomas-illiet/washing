@@ -53,6 +53,13 @@ class ProductVersionRead(ApiModel):
     version_number: str
 
 
+class ResourcePricesRead(ApiModel):
+    """Configured unit prices for infrastructure resources."""
+    cpu_core_price: float
+    ram_gb_price: float
+    disk_gb_price: float
+
+
 # Platform and application resources.
 class PlatformCreate(ApiModel):
     """Payload used to create a platform."""

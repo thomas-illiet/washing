@@ -6,7 +6,7 @@ from typing import Any
 from langchain_core.tools import StructuredTool
 
 from app.agent.config import AgentSettings
-from app.agent.tools import application_tools, calculations, machine_tools, metadata, platforms
+from app.agent.tools import application_tools, calculations, machine_tools, metadata, platforms, utilities
 from app.agent.tools.context import AgentToolContext
 from app.agent.tools.specs import AgentToolSpec, categorize_specs
 
@@ -21,6 +21,7 @@ def agent_tool_specs() -> list[AgentToolSpec]:
     """Return every internal agent tool spec in a stable order."""
     return [
         *categorize_specs(metadata.specs(), category="metadata"),
+        *categorize_specs(utilities.specs(), category="utilities"),
         *categorize_specs(platforms.specs(), category="platforms"),
         *categorize_specs(calculations.specs(), category="math"),
         *application_tools.specs(),
