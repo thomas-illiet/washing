@@ -13,6 +13,25 @@ def paginated_preview(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def with_machine_display_names(payload: dict[str, Any]) -> dict[str, Any]:
+    """Add a name-first label for machine lists consumed by the agent."""
+    return {
+        **payload,
+        "items": [
+            machine_with_display_name(item) if isinstance(item, dict) else item
+            for item in payload.get("items", [])
+        ],
+    }
+
+
+def machine_with_display_name(machine: dict[str, Any]) -> dict[str, Any]:
+    """Expose hostname as name so final answers naturally use server names."""
+    display_name = machine.get("name") or machine.get("hostname")
+    if display_name is None:
+        return machine
+    return {"name": display_name, **machine}
+
+
 def application_resource_reclaimable(resource: dict[str, Any]) -> dict[str, Any]:
     """Calculate reclaimable and additional capacity for an application resource summary."""
     current = as_float(resource.get("current_total"))

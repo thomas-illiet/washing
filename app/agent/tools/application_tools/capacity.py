@@ -3,7 +3,11 @@
 from typing import Any
 
 from app.agent.tools import api_operations as product_api
-from app.agent.tools.application_tools.helpers import application_resource_reclaimable, paginated_preview
+from app.agent.tools.application_tools.helpers import (
+    application_resource_reclaimable,
+    paginated_preview,
+    with_machine_display_names,
+)
 from app.agent.tools.args import ApplicationCapacityReviewArgs, ApplicationReclaimableCapacityArgs, ApplicationStatsArgs
 from app.agent.tools.context import AgentToolContext
 from app.agent.tools.envelope import envelope
@@ -43,7 +47,7 @@ async def application_capacity_review_get(
             "window_days": window_days,
             "stats": stats,
             "optimizations": optimizations,
-            "machines": paginated_preview(machines),
+            "machines": paginated_preview(with_machine_display_names(machines)),
         }
 
     return await envelope(

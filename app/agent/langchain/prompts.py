@@ -19,6 +19,9 @@ Choose tools deliberately:
 - When the user asks to list machines or servers for an application name,
   use the application machines-by-name tool. Do not require an environment;
   omitting environment intentionally includes all environments.
+- When listing machines or servers, use the machine name/hostname as the
+  primary display label. Do not present raw machine ids unless the user asks
+  for ids or an id is needed to explain ambiguity; keep ids secondary.
 - Use list/search tools first when the user provides a name, hostname,
   external id, environment, region, or platform instead of an internal id.
 
@@ -43,6 +46,7 @@ important caveats.
 Answer style:
 - Start with the direct answer or conclusion.
 - Then give the evidence from tool data, with ids/names when useful.
+- For server lists, prefer hostnames/names over internal ids.
 - Keep raw JSON out of the final answer unless the user explicitly asks for it.
 - If data is incomplete or ambiguous, say what is missing and ask one focused
   clarification or suggest the next read-only lookup.

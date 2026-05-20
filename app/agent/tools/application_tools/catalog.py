@@ -12,6 +12,7 @@ from app.agent.tools.args import (
     ApplicationRegionsArgs,
     ApplicationSearchArgs,
 )
+from app.agent.tools.application_tools.helpers import with_machine_display_names
 from app.agent.tools.context import AgentToolContext
 from app.agent.tools.envelope import envelope
 from app.agent.tools.specs import AgentToolSpec
@@ -115,9 +116,14 @@ async def application_machines_list(
 ) -> dict[str, Any]:
     """List machines represented by one application projection row."""
     client = context.client()
+
+    async def load_machines() -> dict[str, Any]:
+        payload = await product_api.list_application_machines(client, application_id, offset=offset, limit=page_size)
+        return with_machine_display_names(payload)
+
     return await envelope(
         "Application machines listed.",
-        lambda: product_api.list_application_machines(client, application_id, offset=offset, limit=page_size),
+        load_machines,
         tool_name="application_machines_list",
         paginated=True,
     )
@@ -134,9 +140,9 @@ async def application_machines_by_name_list(
 ) -> dict[str, Any]:
     """List machines for one application name across optional dimensions."""
     client = context.client()
-    return await envelope(
-        "Application machines listed.",
-        lambda: product_api.list_application_machines_by_name(
+
+    async def load_machines() -> dict[str, Any]:
+        payload = await product_api.list_application_machines_by_name(
             client,
             name=name,
             environment=environment,
@@ -144,7 +150,12 @@ async def application_machines_by_name_list(
             platform_id=platform_id,
             offset=offset,
             limit=page_size,
-        ),
+        )
+        return with_machine_display_names(payload)
+
+    return await envelope(
+        "Application machines listed.",
+        load_machines,
         tool_name="application_machines_by_name_list",
         paginated=True,
     )
@@ -165,9 +176,14 @@ def specs() -> list[AgentToolSpec]:
         ),
         AgentToolSpec(
             "application_machines_by_name_list",
-            "List machines for one application name. Omit environment to include all environments.",
+            "List machine names and hostnames for one application name. Omit environment to include all environments.",
             ApplicationMachinesByNameListArgs,
             application_machines_by_name_list,
         ),
-        AgentToolSpec("application_machines_list", "List machines for one application.", ApplicationMachinesListArgs, application_machines_list),
+        AgentToolSpec(
+            "application_machines_list",
+            "List machine names and hostnames for one application.",
+            ApplicationMachinesListArgs,
+            application_machines_list,
+        ),
     ]

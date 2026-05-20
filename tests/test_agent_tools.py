@@ -242,7 +242,7 @@ def test_application_machines_by_name_tool_lists_without_environment() -> None:
         seen_query.update(dict(request.query_params))
         return JSONResponse(
             {
-                "items": [{"hostname": "CHECKOUT-01"}],
+                "items": [{"id": 42, "hostname": "CHECKOUT-01"}],
                 "offset": int(request.query_params["offset"]),
                 "limit": int(request.query_params["limit"]),
                 "total": 1,
@@ -257,7 +257,7 @@ def test_application_machines_by_name_tool_lists_without_environment() -> None:
     assert schema["required"] == ["name"]
     assert "environment" in schema["properties"]
     assert payload["status"] == "success"
-    assert payload["data"] == {"items": [{"hostname": "CHECKOUT-01"}], "offset": 0}
+    assert payload["data"] == {"items": [{"name": "CHECKOUT-01", "id": 42, "hostname": "CHECKOUT-01"}], "offset": 0}
     assert payload["pagination"] == {"cursor": None, "page_size": 10, "total": 1}
     assert seen_query == {"name": "checkout", "offset": "0", "limit": "10"}
 
@@ -282,7 +282,7 @@ def test_application_capacity_review_tool_loads_composite_reads() -> None:
     async def list_application_machines(application_id: int, request: Request) -> JSONResponse:
         return JSONResponse(
             {
-                "items": [{"id": 99, "application_id": application_id}],
+                "items": [{"id": 99, "application_id": application_id, "hostname": "BILLING-01"}],
                 "offset": 0,
                 "limit": int(request.query_params["limit"]),
                 "total": 1,
@@ -300,7 +300,7 @@ def test_application_capacity_review_tool_loads_composite_reads() -> None:
     assert payload["data"]["stats"]["window_days"] == 15
     assert payload["data"]["optimizations"]["optimization_count"] == 3
     assert payload["data"]["machines"] == {
-        "items": [{"id": 99, "application_id": 12}],
+        "items": [{"name": "BILLING-01", "id": 99, "application_id": 12, "hostname": "BILLING-01"}],
         "offset": 0,
         "limit": 2,
         "total": 1,
