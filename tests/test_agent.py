@@ -103,6 +103,7 @@ def test_agent_prompt_guides_business_tool_use_without_language_detection() -> N
     assert "Resolve ambiguous machine or application identifiers" in prompt
     assert "Prefer capacity review tools" in prompt
     assert "Prefer optimization summary/detail tools" in prompt
+    assert "Use math_calculate for exact arithmetic" in prompt
     assert "Do not require an environment" in prompt
     assert "use the machine name/hostname as the" in prompt
     assert "Do not present raw machine ids" in prompt

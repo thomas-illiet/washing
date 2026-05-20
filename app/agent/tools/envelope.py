@@ -13,6 +13,10 @@ from internal.infra.observability import observe_agent_tool_call
 logger = logging.getLogger(__name__)
 
 
+class AgentToolInputError(Exception):
+    """Safe tool input error that can be returned to the agent."""
+
+
 async def envelope(
     success_message: str,
     load: Callable[[], Awaitable[dict[str, Any]]],
@@ -34,6 +38,15 @@ async def envelope(
             data=data,
             pagination=pagination,
             error=None,
+        ).model_dump(mode="json")
+    except AgentToolInputError as exc:
+        logger.info("Agent tool %s rejected input: %s", tool_name, exc)
+        return AgentToolEnvelope(
+            status="failed",
+            message=_failure_message(success_message),
+            data={},
+            pagination=None,
+            error=str(exc),
         ).model_dump(mode="json")
     except ProductAPIError as exc:
         logger.info("Agent tool %s failed with downstream API error: %s", tool_name, exc)
@@ -71,4 +84,3 @@ def _failure_message(success_message: str) -> str:
     if success_message.endswith("ed."):
         return success_message.removesuffix("ed.") + " failed."
     return "Tool failed."
-

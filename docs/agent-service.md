@@ -22,6 +22,7 @@ Tools are grouped by category in the registry and exposed to LangChain with cate
 | --- | --- |
 | `metadata` | Product/version utility reads |
 | `platforms` | Platform listing and detail reads |
+| `math` | Deterministic arithmetic, conversion, ratio, and basic statistics calculations |
 | `applications.catalog` | Application search, detail, dimensions, and machine membership reads |
 | `applications.capacity` | Application stats, capacity review, and reclaimable capacity reads |
 | `applications.optimizations` | Application optimization listing and summary reads |

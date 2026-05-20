@@ -21,6 +21,7 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "platform_list",
     "platform_get",
     "product_version_get",
+    "math_calculate",
     "application_list",
     "application_search",
     "application_get",
@@ -65,6 +66,9 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
     "platforms": {
         "platform_list",
         "platform_get",
+    },
+    "math": {
+        "math_calculate",
     },
     "applications": {
         "application_list",
@@ -161,6 +165,7 @@ def test_agent_tool_registry_groups_tools_by_category() -> None:
     assert application_category_paths["application_machines_by_name_list"] == "applications.catalog"
     assert application_category_paths["application_capacity_review_get"] == "applications.capacity"
     assert application_category_paths["application_optimization_summary_get"] == "applications.optimizations"
+    assert {spec.name: spec.category_path for spec in grouped_specs["math"]}["math_calculate"] == "math"
     assert machine_category_paths["machine_list"] == "machines.inventory"
     assert machine_category_paths["machine_capacity_review_get"] == "machines.capacity"
     assert machine_category_paths["machine_flavor_history_list"] == "machines.flavors"
@@ -190,6 +195,84 @@ def test_langchain_tools_include_category_metadata() -> None:
         "subcategory": "capacity",
         "category_path": "applications.capacity",
     }
+
+    math_tool = _tool("math_calculate", "http://api.test")
+    assert math_tool.tags is not None
+    assert "category:math" in math_tool.tags
+    assert math_tool.metadata == {
+        "category": "math",
+        "subcategory": None,
+        "category_path": "math",
+    }
+
+
+def test_math_calculate_tool_handles_arithmetic_and_conversions() -> None:
+    """The math tool should evaluate deterministic arithmetic."""
+    tool = _tool("math_calculate", "http://api.test")
+    payload = asyncio.run(tool.ainvoke({"expression": "(4096 / 1024) * 1.15", "precision": 2}))
+
+    assert payload["status"] == "success"
+    assert payload["message"] == "Calculation loaded."
+    assert payload["data"] == {"expression": "(4096 / 1024) * 1.15", "result": 4.6, "precision": 2}
+    assert payload["pagination"] is None
+    assert payload["error"] is None
+
+
+def test_math_calculate_tool_handles_statistics() -> None:
+    """The math tool should expose basic statistics over numeric lists."""
+    tool = _tool("math_calculate", "http://api.test")
+    cases = {
+        "min(values)": 10,
+        "max(values)": 40,
+        "sum(values)": 100,
+        "count(values)": 4,
+        "mean(values)": 25,
+        "median(values)": 25,
+        "percentile(values, 75)": 32.5,
+    }
+
+    for expression, expected in cases.items():
+        payload = asyncio.run(tool.ainvoke({"expression": expression, "variables": {"values": [10, 20, 30, 40]}}))
+        assert payload["status"] == "success"
+        assert payload["data"]["result"] == expected
+
+
+def test_math_calculate_tool_handles_variables() -> None:
+    """The math tool should use numeric variables supplied by the caller."""
+    tool = _tool("math_calculate", "http://api.test")
+    payload = asyncio.run(
+        tool.ainvoke(
+            {
+                "expression": "(cpu_used / cpu_allocated) * 100",
+                "variables": {"cpu_used": 3, "cpu_allocated": 8},
+                "precision": 3,
+            }
+        )
+    )
+
+    assert payload["status"] == "success"
+    assert payload["data"]["result"] == 37.5
+
+
+def test_math_calculate_tool_rejects_unsafe_or_invalid_expressions() -> None:
+    """The math tool should fail safely for unsupported syntax and invalid arithmetic."""
+    tool = _tool("math_calculate", "http://api.test")
+    oversized_list = ",".join("1" for _ in range(101))
+    cases = [
+        ("__import__('os')", {}, "unsupported function"),
+        ("values.__class__", {"values": [1, 2, 3]}, "unsupported expression element"),
+        ("missing + 1", {}, "unknown variable"),
+        ("1 / 0", {}, "division by zero"),
+        (f"sum([{oversized_list}])", {}, "lists cannot contain more than 100 values"),
+    ]
+
+    for expression, variables, expected_error in cases:
+        payload = asyncio.run(tool.ainvoke({"expression": expression, "variables": variables}))
+        assert payload["status"] == "failed"
+        assert payload["message"] == "Calculation load failed."
+        assert payload["data"] == {}
+        assert payload["pagination"] is None
+        assert expected_error in payload["error"]
 
 
 def test_agent_tool_forwards_authorization_and_wraps_paginated_response() -> None:

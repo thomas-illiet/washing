@@ -16,6 +16,7 @@ from app.agent.tools.args.applications import (
     StatsWindowDays,
 )
 from app.agent.tools.args.common import EmptyArgs, PaginationArgs, ToolArgs
+from app.agent.tools.args.calculations import MathCalculateArgs
 from app.agent.tools.args.machines import (
     MachineFindByExternalIdArgs,
     MachineFindByNameArgs,
@@ -65,6 +66,7 @@ __all__ = [
     "MachineScopedMetricHistoryArgs",
     "MachineScopedMetricSummaryArgs",
     "MachineSearchArgs",
+    "MathCalculateArgs",
     "MetricScope",
     "OptimizationAction",
     "OptimizationStatus",
