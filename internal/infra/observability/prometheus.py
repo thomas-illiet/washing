@@ -21,6 +21,11 @@ HTTP_REQUEST_DURATION_SECONDS = Histogram(
     "API HTTP request duration in seconds.",
     ["method", "route"],
 )
+HTTP_REQUESTS_IN_PROGRESS = Gauge(
+    "api_http_requests_in_progress",
+    "API HTTP requests currently being processed.",
+    ["method"],
+)
 AGENT_HTTP_REQUESTS_TOTAL = Counter(
     "agent_http_requests_total",
     "Total agent HTTP requests.",
@@ -141,11 +146,13 @@ async def prometheus_http_middleware(request: Request, call_next):
 
     started_at = perf_counter()
     status_code = 500
+    HTTP_REQUESTS_IN_PROGRESS.labels(method=request.method).inc()
     try:
         response = await call_next(request)
         status_code = response.status_code
         return response
     finally:
+        HTTP_REQUESTS_IN_PROGRESS.labels(method=request.method).dec()
         observe_api_request(
             method=request.method,
             route=route_template(request),

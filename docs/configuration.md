@@ -16,6 +16,7 @@ This page documents the main environment variables used by the application and t
 | --- | --- | --- | --- |
 | `APP_NAME` | `Washing Machine` | API | Displayed in Swagger and app metadata. |
 | `APP_ENV` | `prod` | API | `dev` exposes mock connector routes. |
+| `API_LOG_LEVEL` | `INFO` | API | API application log level: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. |
 | `RESOURCE_CPU_CORE_PRICE` | `0` | API | Unit price for one CPU core exposed by `/v1/utilities/resource-prices`. |
 | `RESOURCE_RAM_GB_PRICE` | `0` | API | Unit price for one GB of RAM exposed by `/v1/utilities/resource-prices`. |
 | `RESOURCE_DISK_GB_PRICE` | `0` | API | Unit price for one GB of disk exposed by `/v1/utilities/resource-prices`. |
@@ -129,7 +130,7 @@ Behavior notes:
 | Variable | Default | Used by | Notes |
 | --- | --- | --- | --- |
 | `PROMETHEUS_API_ENABLED` | `true` | API | Enables the API `/metrics` route. |
-| `PROMETHEUS_API_PATH` | `/metrics` | API | Unprefixed metrics route. |
+| `PROMETHEUS_API_PATH` | `/metrics` | API | Unprefixed metrics route for API request counters, durations, and in-progress gauges. |
 | `CELERY_PROMETHEUS_ENABLED` | `true` | Worker, beat | Enables the Celery Prometheus exporter. |
 | `CELERY_PROMETHEUS_PORT` | `9101` | Worker, beat | Exporter port. |
 | `FLOWER_BASIC_AUTH` | `admin:change-me` | Flower | Basic auth for the Flower UI. |

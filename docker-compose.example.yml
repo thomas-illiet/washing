@@ -20,7 +20,17 @@ services:
     security_opt:
       - no-new-privileges:true
     env_file: .env
-    command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command:
+      [
+        "uvicorn",
+        "app.api.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--log-level",
+        "${API_LOG_LEVEL:-info}",
+      ]
     ports:
       - "8000:8000"
     depends_on:

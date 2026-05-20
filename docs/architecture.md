@@ -169,7 +169,7 @@ See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 
 | Surface | Purpose |
 | --- | --- |
-| API `/metrics` | HTTP metrics for Prometheus |
+| API `/metrics` | API HTTP request count, duration, and in-progress metrics for Prometheus |
 | Agent `/health` | Agent service health probe |
 | Agent `/metrics` | Agent HTTP, chat, stream, and tool metrics for Prometheus |
 | Worker exporter | Celery worker metrics |

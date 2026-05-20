@@ -6,6 +6,8 @@ from celery.signals import beat_init, task_postrun, task_prerun, worker_ready, w
 from fastapi.testclient import TestClient
 from prometheus_client import generate_latest
 
+from app.api.main import create_app
+from internal.infra.config.settings import get_settings
 from internal.infra.observability import prometheus as prometheus_module
 
 
@@ -26,6 +28,32 @@ def test_api_prometheus_endpoint_exposes_http_metrics(client: TestClient) -> Non
     body = response.text
     assert "api_http_requests_total" in body
     assert 'route="/health"' in body
+    assert "api_http_request_duration_seconds_count" in body
+    assert "api_http_requests_in_progress" in body
+
+
+def test_api_prometheus_endpoint_can_be_disabled(monkeypatch) -> None:
+    """The API metrics route should be absent when disabled."""
+    monkeypatch.setenv("PROMETHEUS_API_ENABLED", "false")
+    get_settings.cache_clear()
+
+    client = TestClient(create_app(validate_database_on_startup=False))
+
+    assert client.get("/metrics").status_code == 404
+    get_settings.cache_clear()
+
+
+def test_api_prometheus_endpoint_uses_custom_path(monkeypatch) -> None:
+    """The API metrics route should honor PROMETHEUS_API_PATH."""
+    monkeypatch.setenv("PROMETHEUS_API_ENABLED", "true")
+    monkeypatch.setenv("PROMETHEUS_API_PATH", "/api-metrics")
+    get_settings.cache_clear()
+
+    client = TestClient(create_app(validate_database_on_startup=False))
+
+    assert client.get("/metrics").status_code == 404
+    assert client.get("/api-metrics").status_code == 200
+    get_settings.cache_clear()
 
 
 def test_celery_prometheus_signals_record_task_metrics() -> None:

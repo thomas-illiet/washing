@@ -38,6 +38,26 @@ def test_app_env_defaults_to_prod_and_dev_sets_is_dev(monkeypatch: pytest.Monkey
     assert settings.is_dev is True
 
 
+def test_api_log_level_defaults_and_normalizes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """API log level should default to INFO and normalize configured values."""
+    monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
+    monkeypatch.delenv("API_LOG_LEVEL", raising=False)
+
+    assert Settings(_env_file=None).api_log_level == "INFO"
+
+    monkeypatch.setenv("API_LOG_LEVEL", "debug")
+    assert Settings(_env_file=None).api_log_level == "DEBUG"
+
+
+def test_api_log_level_rejects_unknown_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """API log level should fail fast for unsupported values."""
+    monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
+    monkeypatch.setenv("API_LOG_LEVEL", "trace")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
 def test_resource_prices_are_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
     """Resource unit prices should be configurable from environment variables."""
     monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)

@@ -183,7 +183,7 @@ uv run pytest tests/test_auth.py tests/test_api.py -q
 After startup, verify:
 
 - `GET /health` returns `200`
-- `GET /metrics` returns `200` on the API when Prometheus API exposure is enabled
+- `GET /metrics` returns `200` on the API with request count, duration, and in-progress metrics
 - `GET http://localhost:8002/metrics` returns `200` when agent Prometheus exposure is enabled
 - `GET /` serves the Swagger HTML shell
 - logging into Swagger works through Keycloak when `OIDC_ENABLED=true`

@@ -59,7 +59,7 @@ docker compose restart agent
 - API task history: `GET /v1/worker/tasks`
 - API task detail: `GET /v1/worker/tasks/{task_id}`
 - Flower UI: `http://localhost:5555`
-- Prometheus metrics: API `/metrics`, agent `http://localhost:8002/metrics`, and Celery exporters
+- Prometheus metrics: API `/metrics` for request counts, durations, and in-progress gauges; agent `http://localhost:8002/metrics`; and Celery exporters
 
 ### Useful UI surfaces
 
@@ -209,6 +209,7 @@ Behavior:
 | Connector run returns no data | placeholder connector or empty upstream result | connector type, docs, expected no-op behavior |
 | Keycloak realm file changes have no effect | startup import skipped because realm already exists | recreate realm or reset Keycloak DB |
 | `/metrics` missing | `PROMETHEUS_API_ENABLED=false` or route path changed | `.env`, API settings |
+| API request logs too noisy or too quiet | `API_LOG_LEVEL` is too broad or too narrow | `.env`, API settings |
 
 ## Known intentional behaviors
 

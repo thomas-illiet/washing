@@ -1,9 +1,11 @@
 """FastAPI application factory."""
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import perf_counter
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -28,8 +30,8 @@ from internal.infra.auth import (
 )
 from internal.infra.config.settings import get_settings
 from internal.infra.db.readiness import ensure_database_schema_is_current
-from internal.infra.observability import configure_uvicorn_access_log_filter
-from internal.infra.observability.prometheus import prometheus_http_middleware, prometheus_response
+from internal.infra.observability import configure_text_logging, configure_uvicorn_access_log_filter
+from internal.infra.observability.prometheus import prometheus_http_middleware, prometheus_response, route_template
 
 API_V1_PREFIX = "/v1"
 OAUTH2_REDIRECT_PATH = "/oauth2-redirect"
@@ -40,6 +42,7 @@ Inventory and machine metrics API for platforms, applications, providers, and pr
 
 Use this documentation to browse collection endpoints, operational actions, and async worker tasks.
 """.strip()
+logger = logging.getLogger(__name__)
 
 OPENAPI_TAGS = [
     {"name": "Platforms", "description": "Cycle programs and settings."},
@@ -165,16 +168,28 @@ def _configure_openapi_security(app: FastAPI) -> None:
 def create_app(*, validate_database_on_startup: bool = True) -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
+    configure_text_logging(settings.api_log_level, ("app.api", "internal.infra"))
     hidden_access_paths = {"/health"}
     if settings.prometheus_api_enabled:
         hidden_access_paths.add(settings.prometheus_api_path)
     configure_uvicorn_access_log_filter(hidden_access_paths)
+    logger.debug(
+        "api_app_configured metrics_enabled=%s metrics_path=%s dev_routes_enabled=%s validate_database_on_startup=%s",
+        settings.prometheus_api_enabled,
+        settings.prometheus_api_path,
+        settings.is_dev,
+        validate_database_on_startup,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         """Validate database readiness before serving requests."""
         if validate_database_on_startup:
-            ensure_database_schema_is_current()
+            try:
+                ensure_database_schema_is_current()
+            except Exception as exc:
+                logger.warning("api_startup_readiness_failed error_type=%s", exc.__class__.__name__, exc_info=True)
+                raise
         yield
 
     app = FastAPI(
@@ -191,14 +206,46 @@ def create_app(*, validate_database_on_startup: bool = True) -> FastAPI:
     @app.middleware("http")
     async def oidc_http_middleware(request: Request, call_next):
         """Protect business routes with role-aware OIDC authorization."""
+        started_at = perf_counter()
         required_role = _required_role_for_api_request(request)
-        if required_role is not None:
-            try:
-                await authorize_request(request, required_role=required_role)
-            except OIDCAuthenticationError as exc:
-                headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
-                return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=headers)
-        return await call_next(request)
+        status_code = 500
+        try:
+            if required_role is not None:
+                try:
+                    await authorize_request(request, required_role=required_role)
+                except OIDCAuthenticationError as exc:
+                    status_code = exc.status_code
+                    logger.warning(
+                        "api_request_authorization_denied method=%s route=%s status=%s required_role=%s error_type=%s",
+                        request.method,
+                        route_template(request),
+                        status_code,
+                        required_role,
+                        exc.__class__.__name__,
+                    )
+                    headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+                    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=headers)
+
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        except Exception:
+            logger.exception(
+                "api_request_failed method=%s route=%s auth_required=%s",
+                request.method,
+                route_template(request),
+                required_role is not None,
+            )
+            raise
+        finally:
+            logger.info(
+                "api_request_finished method=%s route=%s status=%s duration_seconds=%.6f auth_required=%s",
+                request.method,
+                route_template(request),
+                status_code,
+                perf_counter() - started_at,
+                required_role is not None,
+            )
 
     app.middleware("http")(prometheus_http_middleware)
 

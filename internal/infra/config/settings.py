@@ -9,10 +9,14 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+API_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+
+
 class Settings(BaseSettings):
     """Typed runtime settings for API, workers, and beat."""
     app_name: str = "Washing Machine"
     app_env: Literal["dev", "test", "prod"] = "prod"
+    api_log_level: str = "INFO"
     resource_cpu_core_price: float = 0.0
     resource_ram_gb_price: float = 0.0
     resource_disk_gb_price: float = 0.0
@@ -98,6 +102,15 @@ class Settings(BaseSettings):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
             raise ValueError("database_schema must be a simple SQL identifier")
         return value
+
+    @field_validator("api_log_level")
+    @classmethod
+    def validate_api_log_level(cls, value: str) -> str:
+        """Normalize and validate the API log level."""
+        cleaned = value.strip().upper()
+        if cleaned not in API_LOG_LEVELS:
+            raise ValueError("api_log_level must be one of DEBUG, INFO, WARNING, ERROR, CRITICAL")
+        return cleaned
 
     @model_validator(mode="after")
     def validate_optimization_bound_order(self) -> "Settings":
