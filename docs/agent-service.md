@@ -14,7 +14,7 @@ Client
   -> Washing Machine API
 ```
 
-The agent does not query the database directly and does not call write/admin API routes. It owns a read-only LangChain tool registry under `app/agent/tools` and every product data lookup goes through the HTTP API.
+The agent does not query the database directly and does not call write/admin API routes. It owns a read-only LangChain tool registry under `app/agent/capabilities` and every product data lookup goes through the HTTP API.
 
 Tools are grouped by category in the registry and exposed to LangChain with category metadata/tags:
 

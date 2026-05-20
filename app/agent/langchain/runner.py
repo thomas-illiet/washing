@@ -5,7 +5,7 @@ from typing import Any
 from app.agent.config import AgentSettings
 from app.agent.core.types import AgentRunner, ProgressCallback
 from app.agent.langchain.prompts import REFLECTION_PROMPT, SYSTEM_PROMPT
-from app.agent.tools import build_agent_tools
+from app.agent.capabilities import build_agent_tools
 
 
 class LangChainAgentRunnerFactory:

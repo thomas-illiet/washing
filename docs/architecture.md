@@ -45,7 +45,7 @@ flowchart TD
 | `app/agent/api` | Agent HTTP contracts and SSE serialization |
 | `app/agent/core` | Agent orchestration, read-only control, trace, and message handling |
 | `app/agent/langchain` | LangChain runner construction and agent prompts |
-| `app/agent/tools` | Category-grouped StructuredTool registry, API client, envelopes, tool args, read-only API operations, and tool handlers |
+| `app/agent/capabilities` | Category-grouped StructuredTool registry, API client, envelopes, tool args, read-only API operations, and tool handlers |
 | `app/agent/config` | Agent runtime settings |
 | `app/worker/tasks` | Registered Celery tasks |
 | `app/beat` | Beat schedule and Celery bootstrap |
@@ -126,7 +126,7 @@ See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 
 1. A caller invokes the agent service JSON or SSE endpoint.
 2. It performs deterministic control checks: read-only intent, message bounds, and public reflection notes.
-3. It builds a LangChain `create_agent` runner with internal category-tagged `StructuredTool` instances from `app/agent/tools`.
+3. It builds a LangChain `create_agent` runner with internal category-tagged `StructuredTool` instances from `app/agent/capabilities`.
 4. LangChain calls agent tools as needed; tools forward the caller's `Authorization` header to the product API when present.
 5. The service returns either one JSON response or streaming events for processing, reflection, token, final, and error frames.
 
@@ -181,7 +181,7 @@ See [Celery Task Map](./celery-task-map.md) for the full task-level breakdown.
 
 - API bootstrap: `app/api/main.py`
 - Agent bootstrap: `app/agent/main.py`
-- Agent tools: `app/agent/tools/`
+- Agent tools: `app/agent/capabilities/`
 - Use cases: `internal/usecases/`
 - ORM model: `internal/infra/db/models.py`
 - Task tracking: `internal/infra/queue/task_tracking.py`

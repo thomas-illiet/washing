@@ -7,6 +7,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -14,7 +15,7 @@ from fastapi.responses import JSONResponse
 from prometheus_client import generate_latest
 
 from app.agent.config import AgentSettings
-from app.agent.tools import agent_tool_specs, agent_tool_specs_by_category, build_agent_tools
+from app.agent.capabilities import agent_tool_specs, agent_tool_specs_by_category, build_agent_tools
 
 
 EXPECTED_AGENT_TOOL_NAMES = {
@@ -59,6 +60,9 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "machine_optimization_get",
     "machine_capacity_review_get",
 }
+
+AGENT_DIR = Path(__file__).resolve().parents[1] / "app" / "agent"
+
 
 EXPECTED_AGENT_TOOL_CATEGORIES = {
     "metadata": {
@@ -153,6 +157,28 @@ class LiveServer:
 def test_agent_tool_registry_exposes_expected_tools() -> None:
     """The agent should own the full read-only product tool surface."""
     assert {spec.name for spec in agent_tool_specs()} == EXPECTED_AGENT_TOOL_NAMES
+
+
+def test_agent_capability_directories_avoid_tool_word() -> None:
+    """Agent source directories should avoid tool naming for human-debuggable structure."""
+    offending = [
+        path.relative_to(AGENT_DIR)
+        for path in AGENT_DIR.rglob("*")
+        if path.is_dir() and "tool" in path.name.lower()
+    ]
+
+    assert offending == []
+
+
+def test_agent_capability_specs_live_in_matching_modules() -> None:
+    """Each callable capability should be defined in a module named after its tool."""
+    mismatches = {
+        spec.name: spec.handler.__module__
+        for spec in agent_tool_specs()
+        if not spec.handler.__module__.rsplit(".", 1)[-1].endswith(spec.name)
+    }
+
+    assert mismatches == {}
 
 
 def test_agent_tool_registry_groups_tools_by_category() -> None:
