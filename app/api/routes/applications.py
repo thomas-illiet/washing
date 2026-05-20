@@ -57,6 +57,31 @@ def _application_machine_query(db: Session, application: Application):
     )
 
 
+def _application_machines_by_name_query(
+    db: Session,
+    *,
+    name: str,
+    environment: str | None = None,
+    region: str | None = None,
+    platform_id: int | None = None,
+):
+    """Build a machine query for one application name across optional dimensions."""
+    normalized_name = normalize_application_code(name)
+    if normalized_name is None:
+        raise HTTPException(status_code=422, detail="name must not be blank")
+
+    query = db.query(Machine).filter(Machine.application == normalized_name)
+    normalized_environment = normalize_dimension(environment)
+    normalized_region = normalize_dimension(region)
+    if normalized_environment is not None:
+        query = query.filter(Machine.environment == normalized_environment)
+    if normalized_region is not None:
+        query = query.filter(Machine.region == normalized_region)
+    if platform_id is not None:
+        query = query.filter(Machine.platform_id == platform_id)
+    return query
+
+
 def _filtered_application_query(
     db: Session,
     *,
@@ -255,6 +280,26 @@ def list_application_environments(
         if value
     ]
     return ApplicationDimensionListRead(items=values, total=len(values))
+
+
+@router.get("/machines", response_model=PaginatedResponse[MachineRead])
+def list_application_machines_by_name(
+    name: str = Query(min_length=1, description="Application code."),
+    environment: str | None = None,
+    region: str | None = None,
+    platform_id: int | None = None,
+    pagination: PaginationParams = Depends(PaginationParams),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[MachineRead]:
+    """List machines for one application name, optionally filtered by dimensions."""
+    query = _application_machines_by_name_query(
+        db,
+        name=name,
+        environment=environment,
+        region=region,
+        platform_id=platform_id,
+    )
+    return paginate_query(query, MachineRead, pagination, Machine.hostname.asc(), Machine.id.asc())
 
 
 @router.get("/{application_id}", response_model=ApplicationRead)

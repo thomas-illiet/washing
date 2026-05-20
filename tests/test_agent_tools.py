@@ -26,6 +26,7 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "application_get",
     "application_regions_list",
     "application_environments_list",
+    "application_machines_by_name_list",
     "application_machines_list",
     "application_stats_get",
     "application_optimizations_list",
@@ -71,6 +72,7 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
         "application_get",
         "application_regions_list",
         "application_environments_list",
+        "application_machines_by_name_list",
         "application_machines_list",
         "application_stats_get",
         "application_optimizations_list",
@@ -156,6 +158,7 @@ def test_agent_tool_registry_groups_tools_by_category() -> None:
     machine_category_paths = {spec.name: spec.category_path for spec in grouped_specs["machines"]}
     application_category_paths = {spec.name: spec.category_path for spec in grouped_specs["applications"]}
     assert application_category_paths["application_list"] == "applications.catalog"
+    assert application_category_paths["application_machines_by_name_list"] == "applications.catalog"
     assert application_category_paths["application_capacity_review_get"] == "applications.capacity"
     assert application_category_paths["application_optimization_summary_get"] == "applications.optimizations"
     assert machine_category_paths["machine_list"] == "machines.inventory"
@@ -227,6 +230,36 @@ def test_agent_tool_surfaces_bounded_downstream_errors() -> None:
     assert payload["message"] == "Platform load failed."
     assert "503" in payload["error"]
     assert "platform unavailable" in payload["error"]
+
+
+def test_application_machines_by_name_tool_lists_without_environment() -> None:
+    """Application machine name lookups should not force an environment filter."""
+    app = FastAPI()
+    seen_query: dict[str, str] = {}
+
+    @app.get("/v1/applications/machines")
+    async def list_application_machines_by_name(request: Request) -> JSONResponse:
+        seen_query.update(dict(request.query_params))
+        return JSONResponse(
+            {
+                "items": [{"hostname": "CHECKOUT-01"}],
+                "offset": int(request.query_params["offset"]),
+                "limit": int(request.query_params["limit"]),
+                "total": 1,
+            }
+        )
+
+    with LiveServer(app) as server:
+        tool = _tool("application_machines_by_name_list", server.base_url)
+        schema = tool.args_schema.model_json_schema()
+        payload = asyncio.run(tool.ainvoke({"name": "checkout", "page_size": 10}))
+
+    assert schema["required"] == ["name"]
+    assert "environment" in schema["properties"]
+    assert payload["status"] == "success"
+    assert payload["data"] == {"items": [{"hostname": "CHECKOUT-01"}], "offset": 0}
+    assert payload["pagination"] == {"cursor": None, "page_size": 10, "total": 1}
+    assert seen_query == {"name": "checkout", "offset": "0", "limit": "10"}
 
 
 def test_application_capacity_review_tool_loads_composite_reads() -> None:

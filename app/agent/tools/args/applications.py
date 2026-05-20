@@ -50,6 +50,15 @@ class ApplicationMachinesListArgs(PaginationArgs):
     application_id: int = Field(gt=0, description="Application id returned by application_list or application_search.")
 
 
+class ApplicationMachinesByNameListArgs(PaginationArgs):
+    """Arguments for application_machines_by_name_list."""
+
+    name: str = Field(description="Application code.")
+    environment: str | None = Field(default=None, description="Optional environment filter. Omit to include all environments.")
+    region: str | None = Field(default=None, description="Optional region filter.")
+    platform_id: int | None = Field(default=None, gt=0, description="Optional platform id.")
+
+
 class ApplicationStatsArgs(ApplicationGetArgs):
     """Arguments for application_stats_get."""
 

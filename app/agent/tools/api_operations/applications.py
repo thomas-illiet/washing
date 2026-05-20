@@ -98,6 +98,29 @@ async def list_application_machines(
     )
 
 
+async def list_application_machines_by_name(
+    client: AgentProductAPIClient,
+    name: str,
+    environment: str | None = None,
+    region: str | None = None,
+    platform_id: int | None = None,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read machines for one application name across optional dimensions."""
+    return await client.get_json(
+        "/v1/applications/machines",
+        {
+            "name": name,
+            "environment": environment,
+            "region": region,
+            "platform_id": platform_id,
+            "offset": offset,
+            "limit": limit,
+        },
+    )
+
+
 async def list_application_optimizations(
     client: AgentProductAPIClient,
     application_id: int,

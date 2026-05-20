@@ -7,6 +7,7 @@ from app.agent.tools.args import (
     ApplicationEnvironmentsArgs,
     ApplicationGetArgs,
     ApplicationListArgs,
+    ApplicationMachinesByNameListArgs,
     ApplicationMachinesListArgs,
     ApplicationRegionsArgs,
     ApplicationSearchArgs,
@@ -122,6 +123,33 @@ async def application_machines_list(
     )
 
 
+async def application_machines_by_name_list(
+    context: AgentToolContext,
+    name: str,
+    environment: str | None = None,
+    region: str | None = None,
+    platform_id: int | None = None,
+    offset: int = 0,
+    page_size: int = 25,
+) -> dict[str, Any]:
+    """List machines for one application name across optional dimensions."""
+    client = context.client()
+    return await envelope(
+        "Application machines listed.",
+        lambda: product_api.list_application_machines_by_name(
+            client,
+            name=name,
+            environment=environment,
+            region=region,
+            platform_id=platform_id,
+            offset=offset,
+            limit=page_size,
+        ),
+        tool_name="application_machines_by_name_list",
+        paginated=True,
+    )
+
+
 def specs() -> list[AgentToolSpec]:
     """Return application catalog tool specs."""
     return [
@@ -134,6 +162,12 @@ def specs() -> list[AgentToolSpec]:
             "List available application environments.",
             ApplicationEnvironmentsArgs,
             application_environments_list,
+        ),
+        AgentToolSpec(
+            "application_machines_by_name_list",
+            "List machines for one application name. Omit environment to include all environments.",
+            ApplicationMachinesByNameListArgs,
+            application_machines_by_name_list,
         ),
         AgentToolSpec("application_machines_list", "List machines for one application.", ApplicationMachinesListArgs, application_machines_list),
     ]

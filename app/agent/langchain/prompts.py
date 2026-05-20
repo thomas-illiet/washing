@@ -16,6 +16,9 @@ Choose tools deliberately:
 - Prefer optimization summary/detail tools for recommendation questions.
 - Prefer metric summary tools when the user asks for trends or utilization,
   and history/timeline tools when dates or changes matter.
+- When the user asks to list machines or servers for an application name,
+  use the application machines-by-name tool. Do not require an environment;
+  omitting environment intentionally includes all environments.
 - Use list/search tools first when the user provides a name, hostname,
   external id, environment, region, or platform instead of an internal id.
 

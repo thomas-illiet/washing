@@ -207,6 +207,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert not any(path.startswith("/v1/discovery/") for path in paths)
     assert "/v1/applications/regions" in paths
     assert "/v1/applications/environments" in paths
+    assert "/v1/applications/machines" in paths
     assert "/v1/applications/{application_id}/stats" in paths
     assert "/v1/applications/{application_id}/optimizations/summary" in paths
     assert "/v1/machines/metrics" in paths
@@ -285,6 +286,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert paths["/v1/applications/sync"]["post"]["tags"] == ["Applications"]
     assert paths["/v1/applications/regions"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/environments"]["get"]["tags"] == ["Applications"]
+    assert paths["/v1/applications/machines"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/machines"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/stats"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/metrics/sync"]["post"]["tags"] == ["Applications"]
@@ -316,6 +318,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
         "/v1/machines/provisioners",
         "/v1/machines/provisioners/{provisioner_id}/machines",
         "/v1/machines/provisioners/{provisioner_id}/providers",
+        "/v1/applications/machines",
         "/v1/applications/{application_id}/machines",
         "/v1/applications/{application_id}/optimizations",
         "/v1/worker/tasks",
@@ -323,6 +326,9 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
         _assert_paginated_list_route(body, path)
     assert {"q", "name", "environment", "region", "platform_id", "offset", "limit"} <= {
         param["name"] for param in paths["/v1/applications"]["get"]["parameters"]
+    }
+    assert {"name", "environment", "region", "platform_id", "offset", "limit"} <= {
+        param["name"] for param in paths["/v1/applications/machines"]["get"]["parameters"]
     }
     assert {
         "q",
@@ -765,6 +771,63 @@ def test_chat_first_read_only_endpoints_expose_application_context(client: TestC
     assert summary.json()["resources"]["cpu"]["additional_capacity"] == 2
     assert summary.json()["resources"]["cpu"]["reasons"] == ["pressure_high"]
     assert summary.json()["confidence"] == "high"
+
+
+def test_application_machines_by_name_can_span_environments(client: TestClient, db_session: Session) -> None:
+    """Application machine lookup by name should include every environment unless filtered."""
+    platform = client.post("/v1/platforms", json={"name": "App Machines Platform"}).json()
+    other_platform = client.post("/v1/platforms", json={"name": "Other App Machines Platform"}).json()
+    prod_machine = _persist_machine(
+        db_session,
+        platform_id=platform["id"],
+        application="checkout",
+        hostname="checkout-prod-01",
+        environment="prod",
+        region="eu-west-1",
+    )
+    dev_machine = _persist_machine(
+        db_session,
+        platform_id=platform["id"],
+        application="CHECKOUT",
+        hostname="checkout-dev-01",
+        environment="dev",
+        region="eu-west-1",
+    )
+    _persist_machine(
+        db_session,
+        platform_id=other_platform["id"],
+        application="checkout",
+        hostname="checkout-other-01",
+        environment="prod",
+        region="us-east-1",
+    )
+
+    all_environments = client.get(
+        "/v1/applications/machines",
+        params={"name": "checkout", "platform_id": platform["id"]},
+    )
+    assert all_environments.status_code == 200
+    assert all_environments.json()["total"] == 2
+    assert {item["id"] for item in all_environments.json()["items"]} == {prod_machine.id, dev_machine.id}
+    assert {item["environment"] for item in all_environments.json()["items"]} == {"PROD", "DEV"}
+
+    prod_only = client.get(
+        "/v1/applications/machines",
+        params={"name": "CHECKOUT", "environment": "prod", "platform_id": platform["id"]},
+    )
+    assert prod_only.status_code == 200
+    assert prod_only.json()["total"] == 1
+    assert prod_only.json()["items"][0]["id"] == prod_machine.id
+    assert prod_only.json()["items"][0]["environment"] == "PROD"
+
+    first_page = client.get(
+        "/v1/applications/machines",
+        params={"name": "checkout", "platform_id": platform["id"], "limit": 1},
+    )
+    assert first_page.status_code == 200
+    assert first_page.json()["total"] == 2
+    assert first_page.json()["limit"] == 1
+    assert len(first_page.json()["items"]) == 1
 
 
 def test_named_fields_reject_blank_strings(client: TestClient) -> None:
