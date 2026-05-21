@@ -91,8 +91,8 @@ async def get_machine_capacity_summary(
 
 async def get_machine_capacity_environment_comparison(
     client: AgentProductAPIClient,
-    baseline_environment: str = "PROD",
-    comparison_environment: str = "NON_PROD",
+    baseline_environment: str = "PRD",
+    comparison_environment: str = "NON_PRD",
     platform_id: int | None = None,
     application: str | None = None,
     region: str | None = None,

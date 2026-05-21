@@ -23,6 +23,7 @@ from internal.infra.db.models import Machine, Platform
 
 
 router = APIRouter(prefix="/machines", tags=["Machines"])
+PRODUCTION_ENVIRONMENTS = ("PRD", "PROD")
 
 
 def _capacity_query(
@@ -84,18 +85,22 @@ def _environment_capacity_query(
         region=region,
     )
     normalized_environment = _normalize_environment_segment(environment)
-    if normalized_environment == "NON_PROD":
-        query = query.filter(or_(Machine.environment != "PROD", Machine.environment.is_(None)))
+    if normalized_environment == "NON_PRD":
+        query = query.filter(or_(Machine.environment.notin_(PRODUCTION_ENVIRONMENTS), Machine.environment.is_(None)))
+    elif normalized_environment in PRODUCTION_ENVIRONMENTS:
+        query = query.filter(Machine.environment.in_(PRODUCTION_ENVIRONMENTS))
     else:
         query = query.filter(Machine.environment == normalized_environment)
     return query
 
 
 def _normalize_environment_segment(environment: str) -> str:
-    """Normalize exact environments plus the NON_PROD synthetic segment."""
+    """Normalize exact environments plus the non-production synthetic segment."""
     value = environment.strip().replace("-", "_").replace(" ", "_").upper()
-    if value in {"NON_PROD", "NONPROD", "NOT_PROD", "NO_PROD"}:
-        return "NON_PROD"
+    if value in {"NON_PRD", "NONPRD", "NOT_PRD", "NO_PRD", "NON_PROD", "NONPROD", "NOT_PROD", "NO_PROD"}:
+        return "NON_PRD"
+    if value in {"PRD", "PROD", "PRODUCTION"}:
+        return "PRD"
     normalized = normalize_dimension(environment)
     return normalized or value
 
@@ -305,8 +310,8 @@ def get_machine_capacity_summary(
 
 @router.get("/capacity/environment-comparison", response_model=MachineCapacityComparisonRead)
 def get_machine_capacity_environment_comparison(
-    baseline_environment: str = "PROD",
-    comparison_environment: str = "NON_PROD",
+    baseline_environment: str = "PRD",
+    comparison_environment: str = "NON_PRD",
     platform_id: int | None = None,
     application: str | None = None,
     region: str | None = None,

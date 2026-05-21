@@ -822,6 +822,66 @@ def test_machine_capacity_summary_and_environment_comparison(
     }
 
 
+def test_machine_capacity_environment_comparison_uses_prd_aliases(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Environment comparisons should support PRD/NON_PRD as the production convention."""
+    platform = Platform(name="PRD Capacity")
+    prd_machine = Machine(
+        platform=platform,
+        hostname="billing-prd-01",
+        application="billing",
+        environment="PRD",
+        region="eu",
+        cpu=6,
+        ram_mb=12288,
+        disk_mb=153600,
+    )
+    dev_machine = Machine(
+        platform=platform,
+        hostname="billing-dev-01",
+        application="billing",
+        environment="DEV",
+        region="eu",
+        cpu=2,
+        ram_mb=4096,
+        disk_mb=51200,
+    )
+    stg_machine = Machine(
+        platform=platform,
+        hostname="billing-stg-01",
+        application="billing",
+        environment="STG",
+        region="eu",
+        cpu=1,
+        ram_mb=2048,
+        disk_mb=25600,
+    )
+    db_session.add_all([platform, prd_machine, dev_machine, stg_machine])
+    db_session.commit()
+
+    prd_ratio = client.get(
+        "/v1/machines/capacity/environment-comparison",
+        params={"application": "billing", "baseline_environment": "PRD", "comparison_environment": "NON_PRD"},
+    )
+
+    assert prd_ratio.status_code == 200
+    assert prd_ratio.json()["baseline"]["environment"] == "PRD"
+    assert prd_ratio.json()["comparison"]["environment"] == "NON_PRD"
+    assert prd_ratio.json()["baseline"]["totals"]["cpu_total"] == 6
+    assert prd_ratio.json()["comparison"]["totals"]["cpu_total"] == 3
+    assert prd_ratio.json()["baseline_to_comparison_ratio"]["cpu_ratio"] == 2
+
+    prod_alias_ratio = client.get(
+        "/v1/machines/capacity/environment-comparison",
+        params={"application": "billing", "baseline_environment": "PROD", "comparison_environment": "NON_PROD"},
+    )
+    assert prod_alias_ratio.status_code == 200
+    assert prod_alias_ratio.json()["baseline"]["totals"]["cpu_total"] == 6
+    assert prod_alias_ratio.json()["comparison"]["totals"]["cpu_total"] == 3
+
+
 def test_machine_global_metric_averages_freshness_and_flavor_history(
     client: TestClient,
     db_session: Session,

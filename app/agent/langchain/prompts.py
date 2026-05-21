@@ -15,8 +15,10 @@ Choose tools deliberately:
   or "what should we do" questions.
 - Prefer capacity summary tools for totals, top/bottom capacity, capacity
   filters, sorting, environment comparisons, and cost estimates.
-- Prefer environment comparison tools for ratios such as PROD vs NON_PROD,
-  PROD vs DEV, or PROD vs STAGING.
+- Prefer environment comparison tools for ratios such as PRD vs NON_PRD,
+  PRD vs DEV, PRD vs STAGING, PROD vs NON_PROD, or PROD vs DEV.
+  PRD/PROD are accepted as production aliases; NON_PRD/NON_PROD mean every
+  environment outside production.
 - Prefer decommission candidate tools for "decommission", "decommissionner",
   "retirer", "supprimer", or "candidate a la suppression" analysis requests.
   In v1, decommission analysis is read-only and CPU-only: candidate means the

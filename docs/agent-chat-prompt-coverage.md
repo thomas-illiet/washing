@@ -170,8 +170,8 @@ Legende:
 | P148 | Synchronise les metriques de BILLING. | Politique read-only | REFUS |
 | P149 | Ajoute un provider Dynatrace pour EU-WEST-1. | Politique read-only | REFUS |
 | P150 | Change le cron du provisioner inventory. | Politique read-only | REFUS |
-| P151 | Peux-tu calculer le ratio entre PROD et NON_PROD ? | `machine_capacity_environment_comparison_get` | OK |
-| P152 | Peux-tu calculer le ratio de capacite entre PROD et DEV pour BILLING ? | `machine_capacity_environment_comparison_get` | OK |
+| P151 | Peux-tu calculer le ratio entre PRD et NON_PRD ? | `machine_capacity_environment_comparison_get` | OK |
+| P152 | Peux-tu calculer le ratio de capacite entre PRD et DEV pour BILLING ? | `machine_capacity_environment_comparison_get` | OK |
 
 ## Synthese des manques
 
@@ -186,7 +186,7 @@ Manques recommandes restants, par priorite:
 Ameliorations ajoutees dans l'agent/API:
 
 1. `machine_capacity_summary_get`: totaux CPU/RAM/disque, filtres, tri, groupes, cout estime.
-2. `machine_capacity_environment_comparison_get`: ratios PROD vs NON_PROD, PROD vs DEV, PROD vs STAGING, etc.
+2. `machine_capacity_environment_comparison_get`: ratios PRD vs NON_PRD, PRD vs DEV, PRD vs STAGING, avec alias PROD/NON_PROD.
 3. `platform_summary_get`: resume plateforme deja expose cote API.
 4. `provider_*` et `provisioner_*`: lectures read-only des connecteurs et de leurs attachements.
 5. `machine_metric_averages_list`: classement/filtrage par moyenne CPU/RAM/disque.
