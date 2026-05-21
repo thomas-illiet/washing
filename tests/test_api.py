@@ -1,6 +1,6 @@
 """End-to-end API tests for the FastAPI surface."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -164,6 +164,9 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert {"average_usage_percent", "threshold_percent", "below_threshold", "status"} <= set(
         schemas["MachineMetricAverageRead"]["properties"]
     )
+    assert "MachineCapacitySummaryRead" in schemas
+    assert "MachineCapacityComparisonRead" in schemas
+    assert "MachineMetricFreshnessRead" in schemas
     optimization_properties = set(schemas["MachineOptimizationRead"]["properties"])
     assert {"resources"} <= optimization_properties
     assert not {
@@ -218,10 +221,15 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "/v1/applications/{application_id}/machines/metrics/averages" in paths
     assert "/v1/applications/{application_id}/optimizations/summary" in paths
     assert "/v1/machines/metrics" in paths
+    assert "/v1/machines/metrics/averages" in paths
+    assert "/v1/machines/metrics/freshness" in paths
     assert "/v1/machines/{machine_id}/metrics" in paths
     assert "/v1/machines/{machine_id}/metrics/average" in paths
     assert "/v1/machines/{machine_id}/metrics/latest" in paths
     assert "/v1/machines/{machine_id}" in paths
+    assert "/v1/machines/capacity/summary" in paths
+    assert "/v1/machines/capacity/environment-comparison" in paths
+    assert "/v1/machines/flavor-history" in paths
     assert "/v1/machines/optimizations" in paths
     assert "/v1/machines/optimizations/{optimization_id}/acknowledge" not in paths
     assert "/v1/machines/{machine_id}/optimizations" in paths
@@ -274,12 +282,17 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert paths["/v1/machines/{machine_id}"]["delete"]["tags"] == ["Machines"]
     assert "patch" not in paths["/v1/machines/{machine_id}"]
     assert paths["/v1/machines/{machine_id}/flavor-history"]["get"]["tags"] == ["Machines"]
+    assert paths["/v1/machines/flavor-history"]["get"]["tags"] == ["Machines"]
+    assert paths["/v1/machines/capacity/summary"]["get"]["tags"] == ["Machines"]
+    assert paths["/v1/machines/capacity/environment-comparison"]["get"]["tags"] == ["Machines"]
     assert paths["/v1/machines/optimizations"]["get"]["tags"] == ["Machine Optimizations"]
     assert paths["/v1/machines/{machine_id}/optimizations"]["get"]["tags"] == ["Machine Optimizations"]
     assert paths["/v1/machines/{machine_id}/optimizations/recalculate"]["post"]["tags"] == [
         "Machine Optimizations"
     ]
     assert paths["/v1/machines/metrics"]["get"]["tags"] == ["Machine Metrics"]
+    assert paths["/v1/machines/metrics/averages"]["get"]["tags"] == ["Machine Metrics"]
+    assert paths["/v1/machines/metrics/freshness"]["get"]["tags"] == ["Machine Metrics"]
     assert paths["/v1/machines/{machine_id}/metrics"]["get"]["tags"] == ["Machine Metrics"]
     assert paths["/v1/machines/{machine_id}/metrics/average"]["get"]["tags"] == ["Machine Metrics"]
     assert paths["/v1/machines/{machine_id}/metrics/latest"]["get"]["tags"] == ["Machine Metrics"]
@@ -328,9 +341,12 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
         "/v1/platforms",
         "/v1/applications",
         "/v1/machines",
+        "/v1/machines/flavor-history",
         "/v1/machines/{machine_id}/flavor-history",
         "/v1/machines/optimizations",
         "/v1/machines/metrics",
+        "/v1/machines/metrics/averages",
+        "/v1/machines/metrics/freshness",
         "/v1/machines/{machine_id}/metrics",
         "/v1/machines/providers",
         "/v1/machines/providers/{provider_id}/machines",
@@ -345,7 +361,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
         "/v1/worker/tasks",
     ]:
         _assert_paginated_list_route(body, path)
-    assert {"q", "name", "environment", "region", "platform_id", "offset", "limit"} <= {
+    assert {"q", "name", "environment", "region", "platform_id", "has_sync_error", "offset", "limit"} <= {
         param["name"] for param in paths["/v1/applications"]["get"]["parameters"]
     }
     assert {"name", "environment", "region", "platform_id", "offset", "limit"} <= {
@@ -364,6 +380,37 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
         "limit",
     } <= {param["name"] for param in paths["/v1/machines"]["get"]["parameters"]}
     assert {"type", "offset", "limit"} <= {param["name"] for param in paths["/v1/machines/metrics"]["get"]["parameters"]}
+    assert {
+        "type",
+        "application",
+        "environment",
+        "window_days",
+        "as_of",
+        "threshold_percent",
+        "below_threshold_only",
+        "sort_by",
+        "sort_order",
+        "offset",
+        "limit",
+    } <= {param["name"] for param in paths["/v1/machines/metrics/averages"]["get"]["parameters"]}
+    assert {"stale_after_days", "stale_or_missing_only", "offset", "limit"} <= {
+        param["name"] for param in paths["/v1/machines/metrics/freshness"]["get"]["parameters"]
+    }
+    assert {
+        "application",
+        "environment",
+        "min_cpu",
+        "min_ram_mb",
+        "group_by",
+        "include_costs",
+        "sort_by",
+        "sort_order",
+        "offset",
+        "limit",
+    } <= {param["name"] for param in paths["/v1/machines/capacity/summary"]["get"]["parameters"]}
+    assert {"baseline_environment", "comparison_environment", "include_costs"} <= {
+        param["name"] for param in paths["/v1/machines/capacity/environment-comparison"]["get"]["parameters"]
+    }
     assert {"type", "offset", "limit"} <= {
         param["name"] for param in paths["/v1/machines/{machine_id}/metrics"]["get"]["parameters"]
     }
@@ -669,6 +716,212 @@ def test_platform_summary_counts_inventory_connectors_and_current_optimizations(
     missing = client.get("/v1/platforms/9999/summary")
     assert missing.status_code == 404
     assert missing.json()["detail"] == "platform not found"
+
+
+def test_machine_capacity_summary_and_environment_comparison(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Machine capacity summaries should aggregate, sort, filter, group, and compare environments."""
+    platform = Platform(
+        name="Capacity Aggregates",
+        cpu_core_price=10,
+        ram_gb_price=2,
+        disk_gb_price=0.5,
+    )
+    prod_machine = Machine(
+        platform=platform,
+        hostname="billing-prod-01",
+        application="billing",
+        environment="prod",
+        region="eu",
+        cpu=4,
+        ram_mb=8192,
+        disk_mb=102400,
+    )
+    dev_machine = Machine(
+        platform=platform,
+        hostname="billing-dev-01",
+        application="billing",
+        environment="dev",
+        region="eu",
+        cpu=2,
+        ram_mb=4096,
+        disk_mb=51200,
+    )
+    search_machine = Machine(
+        platform=platform,
+        hostname="search-prod-01",
+        application="search",
+        environment="prod",
+        region="eu",
+        cpu=8,
+        ram_mb=16384,
+        disk_mb=204800,
+    )
+    db_session.add_all([platform, prod_machine, dev_machine, search_machine])
+    db_session.commit()
+
+    summary = client.get(
+        "/v1/machines/capacity/summary",
+        params={
+            "application": "billing",
+            "group_by": "environment",
+            "include_costs": True,
+            "sort_by": "ram_mb",
+            "sort_order": "desc",
+        },
+    )
+
+    assert summary.status_code == 200
+    body = summary.json()
+    assert body["total"] == 2
+    assert [item["hostname"] for item in body["items"]] == ["BILLING-PROD-01", "BILLING-DEV-01"]
+    assert body["totals"] == {
+        "machine_count": 2,
+        "cpu_total": 6.0,
+        "ram_mb_total": 12288.0,
+        "ram_gb_total": 12.0,
+        "disk_mb_total": 153600.0,
+        "disk_gb_total": 150.0,
+    }
+    assert body["estimated_cost"] == {
+        "cpu_cost": 60.0,
+        "ram_cost": 24.0,
+        "disk_cost": 75.0,
+        "total_cost": 159.0,
+    }
+    groups = {group["key"]: group for group in body["groups"]}
+    assert groups["PROD"]["totals"]["cpu_total"] == 4
+    assert groups["DEV"]["totals"]["ram_gb_total"] == 4
+
+    large_cpu = client.get("/v1/machines/capacity/summary", params={"min_cpu": 8})
+    assert large_cpu.status_code == 200
+    assert large_cpu.json()["total"] == 1
+    assert large_cpu.json()["items"][0]["hostname"] == "SEARCH-PROD-01"
+
+    comparison = client.get(
+        "/v1/machines/capacity/environment-comparison",
+        params={
+            "application": "billing",
+            "baseline_environment": "PROD",
+            "comparison_environment": "DEV",
+            "include_costs": True,
+        },
+    )
+    assert comparison.status_code == 200
+    comparison_body = comparison.json()
+    assert comparison_body["baseline"]["totals"]["cpu_total"] == 4
+    assert comparison_body["comparison"]["totals"]["cpu_total"] == 2
+    assert comparison_body["baseline_to_comparison_ratio"] == {
+        "machine_count_ratio": 1.0,
+        "cpu_ratio": 2.0,
+        "ram_ratio": 2.0,
+        "disk_ratio": 2.0,
+        "cost_ratio": 2.0,
+    }
+
+
+def test_machine_global_metric_averages_freshness_and_flavor_history(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Global metric helpers should cover ranking/filtering, freshness, and flavor changes."""
+    platform = Platform(name="Global Metrics")
+    low_machine = Machine(platform=platform, application="checkout", hostname="low-01", environment="prod", region="eu")
+    high_machine = Machine(platform=platform, application="checkout", hostname="high-01", environment="prod", region="eu")
+    fresh_machine = Machine(platform=platform, application="billing", hostname="fresh-01", environment="prod", region="eu")
+    stale_machine = Machine(platform=platform, application="billing", hostname="stale-01", environment="prod", region="eu")
+    missing_machine = Machine(platform=platform, application="billing", hostname="missing-01", environment="prod", region="eu")
+    cpu_provider = MachineProvider(platform=platform, name="global cpu", type="prometheus", scope="cpu", config={})
+    ram_provider = MachineProvider(platform=platform, name="global ram", type="prometheus", scope="ram", config={})
+    disk_provider = MachineProvider(platform=platform, name="global disk", type="prometheus", scope="disk", config={})
+    db_session.add_all(
+        [
+            platform,
+            low_machine,
+            high_machine,
+            fresh_machine,
+            stale_machine,
+            missing_machine,
+            cpu_provider,
+            ram_provider,
+            disk_provider,
+        ]
+    )
+    db_session.commit()
+    db_session.add_all(
+        [
+            MachineRAMMetric(provider_id=ram_provider.id, machine_id=low_machine.id, date=date(2026, 5, 20), value=20),
+            MachineRAMMetric(provider_id=ram_provider.id, machine_id=high_machine.id, date=date(2026, 5, 20), value=70),
+            MachineCPUMetric(provider_id=cpu_provider.id, machine_id=fresh_machine.id, date=date(2026, 5, 21), value=30),
+            MachineRAMMetric(provider_id=ram_provider.id, machine_id=fresh_machine.id, date=date(2026, 5, 21), value=30),
+            MachineDiskMetric(provider_id=disk_provider.id, machine_id=fresh_machine.id, date=date(2026, 5, 21), value=30),
+            MachineCPUMetric(provider_id=cpu_provider.id, machine_id=stale_machine.id, date=date(2026, 5, 1), value=30),
+            MachineRAMMetric(provider_id=ram_provider.id, machine_id=stale_machine.id, date=date(2026, 5, 1), value=30),
+            MachineDiskMetric(provider_id=disk_provider.id, machine_id=stale_machine.id, date=date(2026, 5, 1), value=30),
+            MachineFlavorHistory(
+                machine_id=low_machine.id,
+                cpu=2,
+                ram_mb=4096,
+                disk_mb=51200,
+                changed_at=datetime(2026, 5, 20, tzinfo=timezone.utc),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    averages = client.get(
+        "/v1/machines/metrics/averages",
+        params={
+            "type": "ram",
+            "application": "checkout",
+            "window_days": 7,
+            "as_of": "2026-05-21",
+            "threshold_percent": 40,
+            "below_threshold_only": True,
+            "sort_by": "average_usage_percent",
+        },
+    )
+    assert averages.status_code == 200
+    assert averages.json()["total"] == 1
+    assert averages.json()["items"][0]["machine"]["hostname"] == "LOW-01"
+    assert averages.json()["items"][0]["average_usage_percent"] == 20
+
+    freshness = client.get(
+        "/v1/machines/metrics/freshness",
+        params={"application": "billing", "as_of": "2026-05-21", "stale_after_days": 7, "stale_or_missing_only": True},
+    )
+    assert freshness.status_code == 200
+    freshness_by_hostname = {item["machine"]["hostname"]: item for item in freshness.json()["items"]}
+    assert set(freshness_by_hostname) == {"MISSING-01", "STALE-01"}
+    assert freshness_by_hostname["STALE-01"]["status"] == "stale"
+    assert freshness_by_hostname["MISSING-01"]["status"] == "missing"
+
+    history = client.get(
+        "/v1/machines/flavor-history",
+        params={"application": "checkout", "start": "2026-05-19", "end": "2026-05-21"},
+    )
+    assert history.status_code == 200
+    assert history.json()["total"] == 1
+    assert history.json()["items"][0]["machine_id"] == low_machine.id
+
+
+def test_application_list_can_filter_sync_errors(client: TestClient, db_session: Session) -> None:
+    """Application list should expose a read-only sync error filter for chat diagnostics."""
+    db_session.add_all(
+        [
+            Application(name="checkout", environment="prod", region="eu", sync_error="connection failed"),
+            Application(name="billing", environment="prod", region="eu", sync_error=None),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get("/v1/applications", params={"has_sync_error": True})
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["items"][0]["name"] == "CHECKOUT"
 
 
 def test_chat_first_read_only_endpoints_expose_application_context(client: TestClient, db_session: Session) -> None:

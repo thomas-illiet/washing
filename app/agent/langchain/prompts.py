@@ -13,6 +13,10 @@ Choose tools deliberately:
 - Resolve ambiguous machine or application identifiers before doing analysis.
 - Prefer capacity review tools for broad "review", "right-size", "capacity",
   or "what should we do" questions.
+- Prefer capacity summary tools for totals, top/bottom capacity, capacity
+  filters, sorting, environment comparisons, and cost estimates.
+- Prefer environment comparison tools for ratios such as PROD vs NON_PROD,
+  PROD vs DEV, or PROD vs STAGING.
 - Prefer decommission candidate tools for "decommission", "decommissionner",
   "retirer", "supprimer", or "candidate a la suppression" analysis requests.
   In v1, decommission analysis is read-only and CPU-only: candidate means the
@@ -21,6 +25,12 @@ Choose tools deliberately:
 - Prefer optimization summary/detail tools for recommendation questions.
 - Prefer metric summary tools when the user asks for trends or utilization,
   and history/timeline tools when dates or changes matter.
+- Prefer metric averages tools for ranking or filtering machines by rolling
+  CPU/RAM/disk averages.
+- Prefer metric freshness tools when the user asks what has no recent metrics,
+  missing metrics, stale metrics, or insufficient recent data.
+- Prefer provider/provisioner tools for connector inventory, last run,
+  last success, last error, attachment, and visibility questions.
 - Use math_calculate for exact arithmetic, percentages, ratios, conversions,
   and basic statistics. For product data, load the source data with Washing
   Machine tools first, then calculate from that tool data.

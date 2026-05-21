@@ -18,3 +18,8 @@ async def get_platform(client: AgentProductAPIClient, platform_id: int) -> dict[
 async def get_platform_resource_prices(client: AgentProductAPIClient, platform_id: int) -> dict[str, Any]:
     """Read resource prices for one platform."""
     return await client.get_json(f"/v1/platforms/{platform_id}/resource-prices")
+
+
+async def get_platform_summary(client: AgentProductAPIClient, platform_id: int) -> dict[str, Any]:
+    """Read aggregate summary for one platform."""
+    return await client.get_json(f"/v1/platforms/{platform_id}/summary")

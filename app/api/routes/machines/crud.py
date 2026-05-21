@@ -1,5 +1,7 @@
 """Machine read/delete and flavor history routes."""
 
+from datetime import date, datetime, time
+
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -108,6 +110,49 @@ def delete_machine(machine_id: int, db: Session = Depends(get_db)) -> Response:
     db.delete(machine)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/flavor-history", response_model=PaginatedResponse[MachineFlavorHistoryRead])
+def list_flavor_history(
+    platform_id: int | None = None,
+    machine_id: int | None = None,
+    source_provisioner_id: int | None = None,
+    application: str | None = None,
+    environment: str | None = None,
+    region: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    pagination: PaginationParams = Depends(PaginationParams),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[MachineFlavorHistoryRead]:
+    """List flavor changes across machines with inventory filters."""
+    query = db.query(MachineFlavorHistory).join(Machine, MachineFlavorHistory.machine_id == Machine.id)
+    normalized_application = normalize_application_code(application)
+    normalized_environment = normalize_dimension(environment)
+    normalized_region = normalize_dimension(region)
+    if platform_id is not None:
+        query = query.filter(Machine.platform_id == platform_id)
+    if machine_id is not None:
+        query = query.filter(MachineFlavorHistory.machine_id == machine_id)
+    if source_provisioner_id is not None:
+        query = query.filter(MachineFlavorHistory.source_provisioner_id == source_provisioner_id)
+    if normalized_application is not None:
+        query = query.filter(Machine.application == normalized_application)
+    if normalized_environment is not None:
+        query = query.filter(Machine.environment == normalized_environment)
+    if normalized_region is not None:
+        query = query.filter(Machine.region == normalized_region)
+    if start is not None:
+        query = query.filter(MachineFlavorHistory.changed_at >= datetime.combine(start, time.min))
+    if end is not None:
+        query = query.filter(MachineFlavorHistory.changed_at <= datetime.combine(end, time.max))
+    return paginate_query(
+        query,
+        MachineFlavorHistoryRead,
+        pagination,
+        MachineFlavorHistory.changed_at.desc(),
+        MachineFlavorHistory.id.desc(),
+    )
 
 
 @router.get("/{machine_id:int}/flavor-history", response_model=PaginatedResponse[MachineFlavorHistoryRead])

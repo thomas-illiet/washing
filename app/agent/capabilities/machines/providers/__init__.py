@@ -1,0 +1,1 @@
+"""Machine provider agent capabilities."""

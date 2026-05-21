@@ -12,6 +12,7 @@ from app.agent.capabilities.metadata.product_version_get import SPEC as PRODUCT_
 from app.agent.capabilities.platforms.platform_list import SPEC as PLATFORM_LIST_SPEC
 from app.agent.capabilities.platforms.platform_get import SPEC as PLATFORM_GET_SPEC
 from app.agent.capabilities.platforms.platform_resource_prices_get import SPEC as PLATFORM_RESOURCE_PRICES_GET_SPEC
+from app.agent.capabilities.platforms.platform_summary_get import SPEC as PLATFORM_SUMMARY_GET_SPEC
 from app.agent.capabilities.math.math_calculate import SPEC as MATH_CALCULATE_SPEC
 from app.agent.capabilities.applications.catalog.application_list import SPEC as APPLICATION_LIST_SPEC
 from app.agent.capabilities.applications.catalog.application_search import SPEC as APPLICATION_SEARCH_SPEC
@@ -36,8 +37,15 @@ from app.agent.capabilities.machines.inventory.machine_find_by_external_id impor
 from app.agent.capabilities.machines.inventory.machine_identity_resolve import SPEC as MACHINE_IDENTITY_RESOLVE_SPEC
 from app.agent.capabilities.machines.capacity.machine_current_capacity_get import SPEC as MACHINE_CURRENT_CAPACITY_GET_SPEC
 from app.agent.capabilities.machines.capacity.machine_reclaimable_capacity_get import SPEC as MACHINE_RECLAIMABLE_CAPACITY_GET_SPEC
+from app.agent.capabilities.machines.capacity.machine_capacity_summary_get import SPEC as MACHINE_CAPACITY_SUMMARY_GET_SPEC
+from app.agent.capabilities.machines.capacity.machine_capacity_environment_comparison_get import (
+    SPEC as MACHINE_CAPACITY_ENVIRONMENT_COMPARISON_GET_SPEC,
+)
+from app.agent.capabilities.machines.flavors.machine_flavor_changes_list import SPEC as MACHINE_FLAVOR_CHANGES_LIST_SPEC
 from app.agent.capabilities.machines.flavors.machine_flavor_history_list import SPEC as MACHINE_FLAVOR_HISTORY_LIST_SPEC
 from app.agent.capabilities.machines.flavors.machine_flavor_timeline_get import SPEC as MACHINE_FLAVOR_TIMELINE_GET_SPEC
+from app.agent.capabilities.machines.metrics.machine_metric_averages_list import SPEC as MACHINE_METRIC_AVERAGES_LIST_SPEC
+from app.agent.capabilities.machines.metrics.machine_metric_freshness_list import SPEC as MACHINE_METRIC_FRESHNESS_LIST_SPEC
 from app.agent.capabilities.machines.metrics.machine_metrics_list import SPEC as MACHINE_METRICS_LIST_SPEC
 from app.agent.capabilities.machines.metrics.machine_metric_history_list import SPEC as MACHINE_METRIC_HISTORY_LIST_SPEC
 from app.agent.capabilities.machines.metrics.machine_cpu_metric_history_list import SPEC as MACHINE_CPU_METRIC_HISTORY_LIST_SPEC
@@ -54,6 +62,24 @@ from app.agent.capabilities.machines.capacity.machine_capacity_review_get import
 from app.agent.capabilities.machines.capacity.machine_decommission_candidate_get import (
     SPEC as MACHINE_DECOMMISSION_CANDIDATE_GET_SPEC,
 )
+from app.agent.capabilities.machines.providers.provider_list import SPEC as PROVIDER_LIST_SPEC
+from app.agent.capabilities.machines.providers.provider_get import SPEC as PROVIDER_GET_SPEC
+from app.agent.capabilities.machines.providers.prometheus_provider_get import SPEC as PROMETHEUS_PROVIDER_GET_SPEC
+from app.agent.capabilities.machines.providers.dynatrace_provider_get import SPEC as DYNATRACE_PROVIDER_GET_SPEC
+from app.agent.capabilities.machines.providers.provider_machines_list import SPEC as PROVIDER_MACHINES_LIST_SPEC
+from app.agent.capabilities.machines.providers.provider_provisioners_list import SPEC as PROVIDER_PROVISIONERS_LIST_SPEC
+from app.agent.capabilities.machines.provisioners.provisioner_list import SPEC as PROVISIONER_LIST_SPEC
+from app.agent.capabilities.machines.provisioners.provisioner_get import SPEC as PROVISIONER_GET_SPEC
+from app.agent.capabilities.machines.provisioners.capsule_provisioner_get import SPEC as CAPSULE_PROVISIONER_GET_SPEC
+from app.agent.capabilities.machines.provisioners.dynatrace_provisioner_get import (
+    SPEC as DYNATRACE_PROVISIONER_GET_SPEC,
+)
+from app.agent.capabilities.machines.provisioners.provisioner_machines_list import (
+    SPEC as PROVISIONER_MACHINES_LIST_SPEC,
+)
+from app.agent.capabilities.machines.provisioners.provisioner_providers_list import (
+    SPEC as PROVISIONER_PROVIDERS_LIST_SPEC,
+)
 
 
 def build_agent_tools(settings: AgentSettings, authorization: str | None) -> list[StructuredTool]:
@@ -69,6 +95,7 @@ def agent_tool_specs() -> list[AgentCapabilitySpec]:
         PLATFORM_LIST_SPEC,
         PLATFORM_GET_SPEC,
         PLATFORM_RESOURCE_PRICES_GET_SPEC,
+        PLATFORM_SUMMARY_GET_SPEC,
         MATH_CALCULATE_SPEC,
         APPLICATION_LIST_SPEC,
         APPLICATION_SEARCH_SPEC,
@@ -91,8 +118,13 @@ def agent_tool_specs() -> list[AgentCapabilitySpec]:
         MACHINE_IDENTITY_RESOLVE_SPEC,
         MACHINE_CURRENT_CAPACITY_GET_SPEC,
         MACHINE_RECLAIMABLE_CAPACITY_GET_SPEC,
+        MACHINE_CAPACITY_SUMMARY_GET_SPEC,
+        MACHINE_CAPACITY_ENVIRONMENT_COMPARISON_GET_SPEC,
+        MACHINE_FLAVOR_CHANGES_LIST_SPEC,
         MACHINE_FLAVOR_HISTORY_LIST_SPEC,
         MACHINE_FLAVOR_TIMELINE_GET_SPEC,
+        MACHINE_METRIC_AVERAGES_LIST_SPEC,
+        MACHINE_METRIC_FRESHNESS_LIST_SPEC,
         MACHINE_METRICS_LIST_SPEC,
         MACHINE_METRIC_HISTORY_LIST_SPEC,
         MACHINE_CPU_METRIC_HISTORY_LIST_SPEC,
@@ -107,6 +139,18 @@ def agent_tool_specs() -> list[AgentCapabilitySpec]:
         MACHINE_OPTIMIZATION_GET_SPEC,
         MACHINE_CAPACITY_REVIEW_GET_SPEC,
         MACHINE_DECOMMISSION_CANDIDATE_GET_SPEC,
+        PROVIDER_LIST_SPEC,
+        PROVIDER_GET_SPEC,
+        PROMETHEUS_PROVIDER_GET_SPEC,
+        DYNATRACE_PROVIDER_GET_SPEC,
+        PROVIDER_MACHINES_LIST_SPEC,
+        PROVIDER_PROVISIONERS_LIST_SPEC,
+        PROVISIONER_LIST_SPEC,
+        PROVISIONER_GET_SPEC,
+        CAPSULE_PROVISIONER_GET_SPEC,
+        DYNATRACE_PROVISIONER_GET_SPEC,
+        PROVISIONER_MACHINES_LIST_SPEC,
+        PROVISIONER_PROVIDERS_LIST_SPEC,
     ]
 
 

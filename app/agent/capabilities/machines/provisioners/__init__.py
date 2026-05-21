@@ -1,0 +1,1 @@
+"""Machine provisioner agent capabilities."""

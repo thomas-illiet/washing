@@ -10,6 +10,17 @@ from internal.infra.security import sanitize_operational_error, sanitize_task_re
 
 
 Scope = Literal["cpu", "ram", "disk"]
+MachineCapacityGroupBy = Literal["application", "environment", "region", "platform"]
+MachineCapacitySortBy = Literal["hostname", "application", "environment", "region", "cpu", "ram_mb", "disk_mb"]
+SortOrder = Literal["asc", "desc"]
+MachineMetricAverageSortBy = Literal[
+    "hostname",
+    "average_usage_percent",
+    "minimum_usage_percent",
+    "peak_usage_percent",
+    "sample_count",
+]
+MachineMetricFreshnessStatus = Literal["fresh", "stale", "missing"]
 TaskExecutionStatus = Literal["PENDING", "STARTED", "SUCCESS", "FAILURE", "RETRY", "REVOKED"]
 ApplicationSyncType = Literal["inventory_discovery", "metrics"]
 MachineOptimizationStatus = Literal["ready", "partial", "error"]
@@ -352,6 +363,70 @@ class MachineRead(MachineCreate):
     updated_at: datetime
 
 
+class MachineCapacityTotalsRead(ApiModel):
+    """Aggregated allocated capacity for a machine collection."""
+    machine_count: int
+    cpu_total: float
+    ram_mb_total: float
+    ram_gb_total: float
+    disk_mb_total: float
+    disk_gb_total: float
+
+
+class MachineCapacityCostRead(ApiModel):
+    """Estimated capacity cost for a machine collection."""
+    cpu_cost: float
+    ram_cost: float
+    disk_cost: float
+    total_cost: float
+
+
+class MachineCapacityGroupRead(ApiModel):
+    """Capacity totals for one group in a machine collection."""
+    group_by: MachineCapacityGroupBy
+    key: str
+    totals: MachineCapacityTotalsRead
+    estimated_cost: MachineCapacityCostRead | None = None
+
+
+class MachineCapacityRatioRead(ApiModel):
+    """Capacity ratios between two machine capacity segments."""
+    machine_count_ratio: float | None = None
+    cpu_ratio: float | None = None
+    ram_ratio: float | None = None
+    disk_ratio: float | None = None
+    cost_ratio: float | None = None
+
+
+class MachineCapacityComparisonSegmentRead(ApiModel):
+    """One side of a capacity comparison."""
+    label: str
+    environment: str
+    totals: MachineCapacityTotalsRead
+    estimated_cost: MachineCapacityCostRead | None = None
+
+
+class MachineCapacityComparisonRead(ApiModel):
+    """Capacity comparison between two environment segments."""
+    baseline: MachineCapacityComparisonSegmentRead
+    comparison: MachineCapacityComparisonSegmentRead
+    baseline_to_comparison_ratio: MachineCapacityRatioRead
+    comparison_to_baseline_ratio: MachineCapacityRatioRead
+
+
+class MachineCapacitySummaryRead(ApiModel):
+    """Capacity totals, optional costs, groups, and matching machine rows."""
+    items: list[MachineRead]
+    offset: int
+    limit: int
+    total: int
+    totals: MachineCapacityTotalsRead
+    estimated_cost: MachineCapacityCostRead | None = None
+    groups: list[MachineCapacityGroupRead] = Field(default_factory=list)
+    sort_by: MachineCapacitySortBy
+    sort_order: SortOrder
+
+
 class MachineFlavorHistoryRead(ApiModel):
     """Public representation of one machine flavor change."""
     id: int
@@ -393,6 +468,17 @@ class MachineMetricAverageRead(ApiModel):
     threshold_percent: float
     below_threshold: bool
     status: MachineMetricAverageStatus
+
+
+class MachineMetricFreshnessRead(ApiModel):
+    """Freshness status for the latest metrics of one machine."""
+    machine: MachineRead
+    latest_dates: dict[Scope, date | None]
+    missing_scopes: list[Scope]
+    stale_scopes: list[Scope]
+    stale_after_days: int
+    as_of: date
+    status: MachineMetricFreshnessStatus
 
 
 class MachineOptimizationResourceRead(ApiModel):

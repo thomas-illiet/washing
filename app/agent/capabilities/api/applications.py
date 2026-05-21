@@ -13,6 +13,7 @@ async def list_applications(
     environment: str | None = None,
     region: str | None = None,
     platform_id: int | None = None,
+    has_sync_error: bool | None = None,
     offset: int = 0,
     limit: int = 25,
 ) -> dict[str, Any]:
@@ -25,6 +26,7 @@ async def list_applications(
             "environment": environment,
             "region": region,
             "platform_id": platform_id,
+            "has_sync_error": has_sync_error,
             "offset": offset,
             "limit": limit,
         },

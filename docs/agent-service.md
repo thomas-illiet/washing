@@ -21,16 +21,18 @@ Tools are grouped by category in the registry and exposed to LangChain with cate
 | Category | Purpose |
 | --- | --- |
 | `metadata` | Product/version utility reads |
-| `platforms` | Platform listing and detail reads |
+| `platforms` | Platform listing, detail, prices, and summary reads |
 | `math` | Deterministic arithmetic, conversion, ratio, and basic statistics calculations |
 | `applications.catalog` | Application search, detail, dimensions, and machine membership reads |
 | `applications.capacity` | Application stats, capacity review, and reclaimable capacity reads |
 | `applications.optimizations` | Application optimization listing and summary reads |
 | `machines.inventory` | Machine listing, search, identity, and detail reads |
-| `machines.capacity` | Machine current capacity, reclaimable capacity, and review reads |
-| `machines.flavors` | Machine flavor history and timeline reads |
-| `machines.metrics` | Machine metric list, history, summary, and latest metric reads |
+| `machines.capacity` | Machine current capacity, summaries, environment ratios, reclaimable capacity, and review reads |
+| `machines.flavors` | Machine flavor history, global flavor changes, and timeline reads |
+| `machines.metrics` | Machine metric list, averages, freshness, history, summary, and latest metric reads |
 | `machines.optimizations` | Machine optimization listing and detail reads |
+| `machines.providers` | Machine metric provider listing, detail, visibility, and attachment reads |
+| `machines.provisioners` | Machine inventory provisioner listing, detail, machine, and provider attachment reads |
 
 ## Endpoints
 

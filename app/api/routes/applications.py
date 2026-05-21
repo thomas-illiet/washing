@@ -92,6 +92,7 @@ def _filtered_application_query(
     environment: str | None = None,
     region: str | None = None,
     platform_id: int | None = None,
+    has_sync_error: bool | None = None,
 ):
     """Build the shared application collection query."""
     query = db.query(Application)
@@ -112,6 +113,10 @@ def _filtered_application_query(
             .distinct()
         )
         query = query.filter(Application.id.in_(application_ids))
+    if has_sync_error is True:
+        query = query.filter(Application.sync_error.is_not(None))
+    if has_sync_error is False:
+        query = query.filter(Application.sync_error.is_(None))
 
     term = q.strip() if q is not None else ""
     if term:
@@ -203,6 +208,7 @@ def list_applications(
     environment: str | None = None,
     region: str | None = None,
     platform_id: int | None = None,
+    has_sync_error: bool | None = None,
     pagination: PaginationParams = Depends(PaginationParams),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[ApplicationRead]:
@@ -214,6 +220,7 @@ def list_applications(
         environment=environment,
         region=region,
         platform_id=platform_id,
+        has_sync_error=has_sync_error,
     )
     return paginate_query(
         query,

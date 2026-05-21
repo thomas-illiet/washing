@@ -24,6 +24,7 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "platform_list",
     "platform_get",
     "platform_resource_prices_get",
+    "platform_summary_get",
     "product_version_get",
     "math_calculate",
     "application_list",
@@ -47,8 +48,13 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "machine_identity_resolve",
     "machine_current_capacity_get",
     "machine_reclaimable_capacity_get",
+    "machine_capacity_summary_get",
+    "machine_capacity_environment_comparison_get",
+    "machine_flavor_changes_list",
     "machine_flavor_history_list",
     "machine_flavor_timeline_get",
+    "machine_metric_averages_list",
+    "machine_metric_freshness_list",
     "machine_metrics_list",
     "machine_metric_history_list",
     "machine_cpu_metric_history_list",
@@ -63,6 +69,18 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "machine_optimization_get",
     "machine_capacity_review_get",
     "machine_decommission_candidate_get",
+    "provider_list",
+    "provider_get",
+    "prometheus_provider_get",
+    "dynatrace_provider_get",
+    "provider_machines_list",
+    "provider_provisioners_list",
+    "provisioner_list",
+    "provisioner_get",
+    "capsule_provisioner_get",
+    "dynatrace_provisioner_get",
+    "provisioner_machines_list",
+    "provisioner_providers_list",
 }
 
 AGENT_DIR = Path(__file__).resolve().parents[1] / "app" / "agent"
@@ -76,6 +94,7 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
         "platform_list",
         "platform_get",
         "platform_resource_prices_get",
+        "platform_summary_get",
     },
     "math": {
         "math_calculate",
@@ -104,8 +123,13 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
         "machine_identity_resolve",
         "machine_current_capacity_get",
         "machine_reclaimable_capacity_get",
+        "machine_capacity_summary_get",
+        "machine_capacity_environment_comparison_get",
+        "machine_flavor_changes_list",
         "machine_flavor_history_list",
         "machine_flavor_timeline_get",
+        "machine_metric_averages_list",
+        "machine_metric_freshness_list",
         "machine_metrics_list",
         "machine_metric_history_list",
         "machine_cpu_metric_history_list",
@@ -120,6 +144,18 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
         "machine_optimization_get",
         "machine_capacity_review_get",
         "machine_decommission_candidate_get",
+        "provider_list",
+        "provider_get",
+        "prometheus_provider_get",
+        "dynatrace_provider_get",
+        "provider_machines_list",
+        "provider_provisioners_list",
+        "provisioner_list",
+        "provisioner_get",
+        "capsule_provisioner_get",
+        "dynatrace_provisioner_get",
+        "provisioner_machines_list",
+        "provisioner_providers_list",
     },
 }
 
@@ -203,10 +239,17 @@ def test_agent_tool_registry_groups_tools_by_category() -> None:
     assert {spec.name: spec.category_path for spec in grouped_specs["math"]}["math_calculate"] == "math"
     assert machine_category_paths["machine_list"] == "machines.inventory"
     assert machine_category_paths["machine_capacity_review_get"] == "machines.capacity"
+    assert machine_category_paths["machine_capacity_summary_get"] == "machines.capacity"
+    assert machine_category_paths["machine_capacity_environment_comparison_get"] == "machines.capacity"
     assert machine_category_paths["machine_decommission_candidate_get"] == "machines.capacity"
+    assert machine_category_paths["machine_flavor_changes_list"] == "machines.flavors"
     assert machine_category_paths["machine_flavor_history_list"] == "machines.flavors"
+    assert machine_category_paths["machine_metric_averages_list"] == "machines.metrics"
+    assert machine_category_paths["machine_metric_freshness_list"] == "machines.metrics"
     assert machine_category_paths["machine_metrics_list"] == "machines.metrics"
     assert machine_category_paths["machine_optimization_get"] == "machines.optimizations"
+    assert machine_category_paths["provider_list"] == "machines.providers"
+    assert machine_category_paths["provisioner_list"] == "machines.provisioners"
 
 
 def test_langchain_tools_include_category_metadata() -> None:

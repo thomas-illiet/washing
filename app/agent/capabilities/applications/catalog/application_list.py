@@ -17,6 +17,7 @@ class ApplicationListArgs(PaginationArgs):
     environment: str | None = Field(default=None, description="Optional application environment.")
     region: str | None = Field(default=None, description="Optional application region.")
     platform_id: int | None = Field(default=None, gt=0, description="Optional platform id.")
+    has_sync_error: bool | None = Field(default=None, description="Filter applications with or without sync errors.")
 
 
 async def application_list(
@@ -24,6 +25,7 @@ async def application_list(
     environment: str | None = None,
     region: str | None = None,
     platform_id: int | None = None,
+    has_sync_error: bool | None = None,
     offset: int = 0,
     page_size: int = 25,
 ) -> dict[str, Any]:
@@ -36,6 +38,7 @@ async def application_list(
             environment=environment,
             region=region,
             platform_id=platform_id,
+            has_sync_error=has_sync_error,
             offset=offset,
             limit=page_size,
         ),

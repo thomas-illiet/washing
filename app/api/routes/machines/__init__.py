@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter
 
-from . import crud, metrics, providers, provisioners, optimizations
+from . import capacity, crud, metrics, providers, provisioners, optimizations
 
 
 router = APIRouter()
+router.include_router(capacity.router)
 router.include_router(crud.router)
 router.include_router(metrics.router)
 router.include_router(providers.router)
