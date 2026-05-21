@@ -1,7 +1,11 @@
-"""Provider metric collection use cases."""
+"""Provider metric collection and read aggregation use cases."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Literal
 
+from sqlalchemy import func
 from sqlalchemy.orm import Query, Session, selectinload
 
 from internal.domain import normalize_external_id, normalize_hostname
@@ -18,6 +22,33 @@ METRIC_MODELS = {
     "ram": MachineRAMMetric,
     "disk": MachineDiskMetric,
 }
+MetricScope = Literal["cpu", "ram", "disk"]
+MetricAverageStatus = Literal["ok", "insufficient_data"]
+
+
+@dataclass(frozen=True)
+class MetricAverageWindow:
+    """Inclusive date window used to aggregate daily metric samples."""
+
+    start_date: date
+    end_date: date
+
+
+@dataclass(frozen=True)
+class MachineMetricAverage:
+    """Average utilization for one machine over one metric scope."""
+
+    machine: Machine
+    metric_type: MetricScope
+    start_date: date
+    end_date: date
+    sample_count: int
+    average_usage_percent: float | None
+    minimum_usage_percent: float | None
+    peak_usage_percent: float | None
+    threshold_percent: float
+    below_threshold: bool
+    status: MetricAverageStatus
 
 
 def metric_model_for_code(code: str):
@@ -26,6 +57,117 @@ def metric_model_for_code(code: str):
         return METRIC_MODELS[code.lower()]
     except KeyError as exc:
         raise ValueError(f"unsupported metric type table for code: {code}") from exc
+
+
+def metric_average_window(window_days: int = 30, as_of: date | None = None) -> MetricAverageWindow:
+    """Return the inclusive date window for a rolling metric average."""
+    if window_days < 1:
+        raise ValueError("window_days must be greater than or equal to 1")
+    end_date = as_of or utcnow().date()
+    return MetricAverageWindow(
+        start_date=end_date - timedelta(days=window_days - 1),
+        end_date=end_date,
+    )
+
+
+def calculate_machine_metric_average(
+    db: Session,
+    machine: Machine,
+    *,
+    metric_type: MetricScope = "cpu",
+    window_days: int = 30,
+    as_of: date | None = None,
+    threshold_percent: float = 5.0,
+) -> MachineMetricAverage:
+    """Calculate one machine's average metric utilization for a rolling window."""
+    return calculate_machine_metric_averages(
+        db,
+        [machine],
+        metric_type=metric_type,
+        window_days=window_days,
+        as_of=as_of,
+        threshold_percent=threshold_percent,
+    )[0]
+
+
+def calculate_machine_metric_averages(
+    db: Session,
+    machines: list[Machine],
+    *,
+    metric_type: MetricScope = "cpu",
+    window_days: int = 30,
+    as_of: date | None = None,
+    threshold_percent: float = 5.0,
+) -> list[MachineMetricAverage]:
+    """Calculate average metric utilization for multiple machines in one query."""
+    metric_model = metric_model_for_code(metric_type)
+    window = metric_average_window(window_days, as_of)
+    machine_ids = [machine.id for machine in machines]
+    if not machine_ids:
+        return []
+
+    aggregate_rows = (
+        db.query(
+            metric_model.machine_id,
+            func.avg(metric_model.value),
+            func.min(metric_model.value),
+            func.max(metric_model.value),
+            func.count(metric_model.id),
+        )
+        .filter(metric_model.machine_id.in_(machine_ids))
+        .filter(metric_model.date >= window.start_date)
+        .filter(metric_model.date <= window.end_date)
+        .group_by(metric_model.machine_id)
+        .all()
+    )
+    aggregates_by_machine_id = {
+        int(machine_id): {
+            "average": float(average) if average is not None else None,
+            "minimum": float(minimum) if minimum is not None else None,
+            "peak": float(peak) if peak is not None else None,
+            "sample_count": int(sample_count or 0),
+        }
+        for machine_id, average, minimum, peak, sample_count in aggregate_rows
+    }
+    return [
+        _build_machine_metric_average(
+            machine,
+            metric_type=metric_type,
+            window=window,
+            threshold_percent=threshold_percent,
+            aggregate=aggregates_by_machine_id.get(machine.id),
+        )
+        for machine in machines
+    ]
+
+
+def _build_machine_metric_average(
+    machine: Machine,
+    *,
+    metric_type: MetricScope,
+    window: MetricAverageWindow,
+    threshold_percent: float,
+    aggregate: dict[str, float | int | None] | None,
+) -> MachineMetricAverage:
+    """Build the read model for one machine aggregate row."""
+    sample_count = int(aggregate["sample_count"]) if aggregate is not None else 0
+    average = float(aggregate["average"]) if aggregate is not None and aggregate["average"] is not None else None
+    below_threshold = sample_count > 0 and average is not None and average <= threshold_percent
+    return MachineMetricAverage(
+        machine=machine,
+        metric_type=metric_type,
+        start_date=window.start_date,
+        end_date=window.end_date,
+        sample_count=sample_count,
+        average_usage_percent=average,
+        minimum_usage_percent=(
+            float(aggregate["minimum"]) if aggregate is not None and aggregate["minimum"] is not None else None
+        ),
+        peak_usage_percent=float(aggregate["peak"]) if aggregate is not None and aggregate["peak"] is not None else None,
+        threshold_percent=float(threshold_percent),
+        below_threshold=below_threshold,
+        status="ok" if sample_count > 0 else "insufficient_data",
+    )
 
 
 def _load_provider(db: Session, provider_id: int) -> MachineProvider | None:

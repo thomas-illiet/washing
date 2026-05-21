@@ -25,6 +25,9 @@ from app.agent.capabilities.applications.optimizations.application_optimizations
 from app.agent.capabilities.applications.optimizations.application_optimization_summary_get import SPEC as APPLICATION_OPTIMIZATION_SUMMARY_GET_SPEC
 from app.agent.capabilities.applications.capacity.application_capacity_review_get import SPEC as APPLICATION_CAPACITY_REVIEW_GET_SPEC
 from app.agent.capabilities.applications.capacity.application_reclaimable_capacity_get import SPEC as APPLICATION_RECLAIMABLE_CAPACITY_GET_SPEC
+from app.agent.capabilities.applications.capacity.application_decommission_candidates_list import (
+    SPEC as APPLICATION_DECOMMISSION_CANDIDATES_LIST_SPEC,
+)
 from app.agent.capabilities.machines.inventory.machine_list import SPEC as MACHINE_LIST_SPEC
 from app.agent.capabilities.machines.inventory.machine_search import SPEC as MACHINE_SEARCH_SPEC
 from app.agent.capabilities.machines.capacity.machine_get import SPEC as MACHINE_GET_SPEC
@@ -48,6 +51,9 @@ from app.agent.capabilities.machines.metrics.machine_latest_metrics_get import S
 from app.agent.capabilities.machines.optimizations.machine_optimizations_list import SPEC as MACHINE_OPTIMIZATIONS_LIST_SPEC
 from app.agent.capabilities.machines.optimizations.machine_optimization_get import SPEC as MACHINE_OPTIMIZATION_GET_SPEC
 from app.agent.capabilities.machines.capacity.machine_capacity_review_get import SPEC as MACHINE_CAPACITY_REVIEW_GET_SPEC
+from app.agent.capabilities.machines.capacity.machine_decommission_candidate_get import (
+    SPEC as MACHINE_DECOMMISSION_CANDIDATE_GET_SPEC,
+)
 
 
 def build_agent_tools(settings: AgentSettings, authorization: str | None) -> list[StructuredTool]:
@@ -76,6 +82,7 @@ def agent_tool_specs() -> list[AgentCapabilitySpec]:
         APPLICATION_OPTIMIZATION_SUMMARY_GET_SPEC,
         APPLICATION_CAPACITY_REVIEW_GET_SPEC,
         APPLICATION_RECLAIMABLE_CAPACITY_GET_SPEC,
+        APPLICATION_DECOMMISSION_CANDIDATES_LIST_SPEC,
         MACHINE_LIST_SPEC,
         MACHINE_SEARCH_SPEC,
         MACHINE_GET_SPEC,
@@ -99,6 +106,7 @@ def agent_tool_specs() -> list[AgentCapabilitySpec]:
         MACHINE_OPTIMIZATIONS_LIST_SPEC,
         MACHINE_OPTIMIZATION_GET_SPEC,
         MACHINE_CAPACITY_REVIEW_GET_SPEC,
+        MACHINE_DECOMMISSION_CANDIDATE_GET_SPEC,
     ]
 
 

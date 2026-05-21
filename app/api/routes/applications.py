@@ -1,7 +1,7 @@
 """Application read, stats, and sync routes."""
 
 from collections import Counter
-from datetime import timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, func, or_
@@ -21,6 +21,7 @@ from internal.contracts.http.resources import (
     ApplicationStatsRead,
     ApplicationSyncType,
     MachineOptimizationRead,
+    MachineMetricAverageRead,
     MachineRead,
     PaginatedResponse,
     Scope,
@@ -33,6 +34,7 @@ from internal.infra.queue.task_names import (
     SYNC_APPLICATION_INVENTORY_DISCOVERY_TASK,
     SYNC_APPLICATION_METRICS_TASK,
 )
+from internal.usecases.metrics import calculate_machine_metric_averages
 
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
@@ -318,6 +320,44 @@ def list_application_machines(
     application = get_or_404(db, Application, application_id, "application not found")
     query = _application_machine_query(db, application)
     return paginate_query(query, MachineRead, pagination, Machine.hostname.asc(), Machine.id.asc())
+
+
+@router.get("/{application_id}/machines/metrics/averages", response_model=PaginatedResponse[MachineMetricAverageRead])
+def list_application_machine_metric_averages(
+    application_id: int,
+    metric_type: Scope = Query(default="cpu", alias="type"),
+    window_days: int = Query(default=30, ge=1, le=3650),
+    as_of: date | None = None,
+    threshold_percent: float = Query(default=5.0, ge=0, le=100),
+    below_threshold_only: bool = False,
+    pagination: PaginationParams = Depends(PaginationParams),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[MachineMetricAverageRead]:
+    """List machine metric averages for one application over a rolling window."""
+    application = get_or_404(db, Application, application_id, "application not found")
+    machines = (
+        _application_machine_query(db, application)
+        .order_by(Machine.hostname.asc(), Machine.id.asc())
+        .all()
+    )
+    averages = calculate_machine_metric_averages(
+        db,
+        machines,
+        metric_type=metric_type,
+        window_days=window_days,
+        as_of=as_of,
+        threshold_percent=threshold_percent,
+    )
+    if below_threshold_only:
+        averages = [average for average in averages if average.below_threshold]
+    total = len(averages)
+    page = averages[pagination.offset: pagination.offset + pagination.limit]
+    return PaginatedResponse(
+        items=[MachineMetricAverageRead.model_validate(average) for average in page],
+        offset=pagination.offset,
+        limit=pagination.limit,
+        total=total,
+    )
 
 
 @router.get("/{application_id}/stats", response_model=ApplicationStatsRead)

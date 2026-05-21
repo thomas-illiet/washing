@@ -51,6 +51,26 @@ async def get_machine_latest_metrics(client: AgentProductAPIClient, machine_id: 
     return await client.get_json(f"/v1/machines/{machine_id}/metrics/latest")
 
 
+async def get_machine_metric_average(
+    client: AgentProductAPIClient,
+    machine_id: int,
+    metric_type: str = "cpu",
+    window_days: int = 30,
+    as_of: date | None = None,
+    threshold_percent: float = 5.0,
+) -> dict[str, Any]:
+    """Read average metric utilization for one machine."""
+    return await client.get_json(
+        f"/v1/machines/{machine_id}/metrics/average",
+        {
+            "type": metric_type,
+            "window_days": window_days,
+            "as_of": as_of,
+            "threshold_percent": threshold_percent,
+        },
+    )
+
+
 async def get_machine_current_optimization(
     client: AgentProductAPIClient,
     machine_id: int,

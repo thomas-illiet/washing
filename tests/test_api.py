@@ -160,6 +160,10 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "application" in schemas["MachineRead"]["properties"]
     assert "application_id" not in schemas["MachineRead"]["properties"]
     assert {"cpu", "ram", "disk"} <= set(schemas["MachineMetricLatestRead"]["properties"])
+    assert "MachineMetricAverageRead" in schemas
+    assert {"average_usage_percent", "threshold_percent", "below_threshold", "status"} <= set(
+        schemas["MachineMetricAverageRead"]["properties"]
+    )
     optimization_properties = set(schemas["MachineOptimizationRead"]["properties"])
     assert {"resources"} <= optimization_properties
     assert not {
@@ -211,9 +215,11 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "/v1/applications/environments" in paths
     assert "/v1/applications/machines" in paths
     assert "/v1/applications/{application_id}/stats" in paths
+    assert "/v1/applications/{application_id}/machines/metrics/averages" in paths
     assert "/v1/applications/{application_id}/optimizations/summary" in paths
     assert "/v1/machines/metrics" in paths
     assert "/v1/machines/{machine_id}/metrics" in paths
+    assert "/v1/machines/{machine_id}/metrics/average" in paths
     assert "/v1/machines/{machine_id}/metrics/latest" in paths
     assert "/v1/machines/{machine_id}" in paths
     assert "/v1/machines/optimizations" in paths
@@ -243,6 +249,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "/v1/machines/provisioners/{provisioner_id}/run" in paths
     assert "/v1/applications/sync" in paths
     assert "/v1/applications/{application_id}/machines" in paths
+    assert "/v1/applications/{application_id}/machines/metrics/averages" in paths
     assert "/v1/applications/{application_id}/metrics/sync" in paths
     assert "/v1/applications/{application_id}/optimizations" in paths
     assert "/v1/worker/tasks" in paths
@@ -274,6 +281,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     ]
     assert paths["/v1/machines/metrics"]["get"]["tags"] == ["Machine Metrics"]
     assert paths["/v1/machines/{machine_id}/metrics"]["get"]["tags"] == ["Machine Metrics"]
+    assert paths["/v1/machines/{machine_id}/metrics/average"]["get"]["tags"] == ["Machine Metrics"]
     assert paths["/v1/machines/{machine_id}/metrics/latest"]["get"]["tags"] == ["Machine Metrics"]
     assert paths["/v1/machines/providers"]["get"]["tags"] == ["Machine Providers"]
     assert paths["/v1/machines/providers/sync"]["post"]["tags"] == ["Machine Providers"]
@@ -295,6 +303,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert paths["/v1/applications/machines"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/machines"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/stats"]["get"]["tags"] == ["Applications"]
+    assert paths["/v1/applications/{application_id}/machines/metrics/averages"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/metrics/sync"]["post"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/optimizations"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/optimizations/summary"]["get"]["tags"] == ["Applications"]
@@ -331,6 +340,7 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
         "/v1/machines/provisioners/{provisioner_id}/providers",
         "/v1/applications/machines",
         "/v1/applications/{application_id}/machines",
+        "/v1/applications/{application_id}/machines/metrics/averages",
         "/v1/applications/{application_id}/optimizations",
         "/v1/worker/tasks",
     ]:
@@ -356,6 +366,13 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert {"type", "offset", "limit"} <= {param["name"] for param in paths["/v1/machines/metrics"]["get"]["parameters"]}
     assert {"type", "offset", "limit"} <= {
         param["name"] for param in paths["/v1/machines/{machine_id}/metrics"]["get"]["parameters"]
+    }
+    assert {"type", "window_days", "as_of", "threshold_percent"} <= {
+        param["name"] for param in paths["/v1/machines/{machine_id}/metrics/average"]["get"]["parameters"]
+    }
+    assert {"type", "window_days", "as_of", "threshold_percent", "below_threshold_only", "offset", "limit"} <= {
+        param["name"]
+        for param in paths["/v1/applications/{application_id}/machines/metrics/averages"]["get"]["parameters"]
     }
     assert {
         "platform_id",
@@ -2891,3 +2908,161 @@ def test_machine_metrics_global_endpoint_filters_and_paginates(client: TestClien
     assert filtered_machine.status_code == 200
     assert filtered_machine.json()["total"] == 2
     assert [item["date"] for item in filtered_machine.json()["items"]] == ["2026-05-02", "2026-05-01"]
+
+
+def test_machine_metric_average_endpoint_calculates_rolling_window(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Machine metric averages should use an inclusive rolling window and threshold."""
+    platform = Platform(name="Average Metrics")
+    machine = Machine(platform=platform, hostname="average-node-01")
+    provider = MachineProvider(
+        platform=platform,
+        name="cpu average provider",
+        type="prometheus",
+        scope="cpu",
+        config={"url": "https://prometheus.example", "query": "avg(cpu)"},
+    )
+    db_session.add_all([platform, machine, provider])
+    db_session.commit()
+    db_session.add_all(
+        [
+            MachineCPUMetric(provider_id=provider.id, machine_id=machine.id, date=date(2026, 4, 30), value=1),
+            MachineCPUMetric(provider_id=provider.id, machine_id=machine.id, date=date(2026, 5, 1), value=4),
+            MachineCPUMetric(provider_id=provider.id, machine_id=machine.id, date=date(2026, 5, 30), value=6),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        f"/v1/machines/{machine.id}/metrics/average",
+        params={"type": "cpu", "window_days": 30, "as_of": "2026-05-30", "threshold_percent": 5},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["machine"]["id"] == machine.id
+    assert response.json()["metric_type"] == "cpu"
+    assert response.json()["unit"] == "percent"
+    assert response.json()["start_date"] == "2026-05-01"
+    assert response.json()["end_date"] == "2026-05-30"
+    assert response.json()["sample_count"] == 2
+    assert response.json()["average_usage_percent"] == 5
+    assert response.json()["minimum_usage_percent"] == 4
+    assert response.json()["peak_usage_percent"] == 6
+    assert response.json()["threshold_percent"] == 5
+    assert response.json()["below_threshold"] is True
+    assert response.json()["status"] == "ok"
+
+    missing_machine = client.get("/v1/machines/9999/metrics/average")
+    assert missing_machine.status_code == 404
+    assert missing_machine.json()["detail"] == "machine not found"
+
+    assert client.get(f"/v1/machines/{machine.id}/metrics/average", params={"type": "gpu"}).status_code == 422
+    assert client.get(f"/v1/machines/{machine.id}/metrics/average", params={"window_days": 0}).status_code == 422
+    assert (
+        client.get(f"/v1/machines/{machine.id}/metrics/average", params={"threshold_percent": 101}).status_code
+        == 422
+    )
+
+
+def test_application_machine_metric_averages_filter_below_threshold(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Application metric averages should return candidate and insufficient-data rows."""
+    platform = Platform(name="Application Average Metrics")
+    low_machine = Machine(
+        platform=platform,
+        application="checkout",
+        hostname="checkout-low-01",
+        environment="prod",
+        region="eu-west-1",
+    )
+    high_machine = Machine(
+        platform=platform,
+        application="checkout",
+        hostname="checkout-high-01",
+        environment="prod",
+        region="eu-west-1",
+    )
+    empty_machine = Machine(
+        platform=platform,
+        application="checkout",
+        hostname="checkout-empty-01",
+        environment="prod",
+        region="eu-west-1",
+    )
+    provider = MachineProvider(
+        platform=platform,
+        name="application cpu average provider",
+        type="prometheus",
+        scope="cpu",
+        config={"url": "https://prometheus.example", "query": "avg(cpu)"},
+    )
+    db_session.add_all([platform, low_machine, high_machine, empty_machine, provider])
+    db_session.commit()
+    rebuild_applications_from_machines(db_session)
+    application = db_session.query(Application).filter(Application.name == "CHECKOUT").one()
+    db_session.add_all(
+        [
+            MachineCPUMetric(provider_id=provider.id, machine_id=low_machine.id, date=date(2026, 5, 1), value=3),
+            MachineCPUMetric(provider_id=provider.id, machine_id=low_machine.id, date=date(2026, 5, 30), value=5),
+            MachineCPUMetric(provider_id=provider.id, machine_id=high_machine.id, date=date(2026, 5, 15), value=20),
+            MachineCPUMetric(provider_id=provider.id, machine_id=high_machine.id, date=date(2026, 4, 30), value=1),
+        ]
+    )
+    db_session.commit()
+
+    all_rows = client.get(
+        f"/v1/applications/{application.id}/machines/metrics/averages",
+        params={"type": "cpu", "window_days": 30, "as_of": "2026-05-30", "threshold_percent": 5},
+    )
+
+    assert all_rows.status_code == 200
+    assert all_rows.json()["total"] == 3
+    rows_by_hostname = {item["machine"]["hostname"]: item for item in all_rows.json()["items"]}
+    assert rows_by_hostname["CHECKOUT-LOW-01"]["average_usage_percent"] == 4
+    assert rows_by_hostname["CHECKOUT-LOW-01"]["below_threshold"] is True
+    assert rows_by_hostname["CHECKOUT-HIGH-01"]["average_usage_percent"] == 20
+    assert rows_by_hostname["CHECKOUT-HIGH-01"]["below_threshold"] is False
+    assert rows_by_hostname["CHECKOUT-EMPTY-01"]["sample_count"] == 0
+    assert rows_by_hostname["CHECKOUT-EMPTY-01"]["status"] == "insufficient_data"
+    assert rows_by_hostname["CHECKOUT-EMPTY-01"]["below_threshold"] is False
+
+    candidates = client.get(
+        f"/v1/applications/{application.id}/machines/metrics/averages",
+        params={
+            "type": "cpu",
+            "window_days": 30,
+            "as_of": "2026-05-30",
+            "threshold_percent": 5,
+            "below_threshold_only": True,
+        },
+    )
+    assert candidates.status_code == 200
+    assert candidates.json()["total"] == 1
+    assert candidates.json()["items"][0]["machine"]["id"] == low_machine.id
+
+    missing_application = client.get("/v1/applications/9999/machines/metrics/averages")
+    assert missing_application.status_code == 404
+    assert missing_application.json()["detail"] == "application not found"
+
+    assert (
+        client.get(f"/v1/applications/{application.id}/machines/metrics/averages", params={"type": "gpu"}).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            f"/v1/applications/{application.id}/machines/metrics/averages",
+            params={"window_days": 0},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            f"/v1/applications/{application.id}/machines/metrics/averages",
+            params={"threshold_percent": 101},
+        ).status_code
+        == 422
+    )

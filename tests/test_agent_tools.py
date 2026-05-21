@@ -38,6 +38,7 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "application_optimization_summary_get",
     "application_capacity_review_get",
     "application_reclaimable_capacity_get",
+    "application_decommission_candidates_list",
     "machine_list",
     "machine_search",
     "machine_get",
@@ -61,6 +62,7 @@ EXPECTED_AGENT_TOOL_NAMES = {
     "machine_optimizations_list",
     "machine_optimization_get",
     "machine_capacity_review_get",
+    "machine_decommission_candidate_get",
 }
 
 AGENT_DIR = Path(__file__).resolve().parents[1] / "app" / "agent"
@@ -91,6 +93,7 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
         "application_optimization_summary_get",
         "application_capacity_review_get",
         "application_reclaimable_capacity_get",
+        "application_decommission_candidates_list",
     },
     "machines": {
         "machine_list",
@@ -116,6 +119,7 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
         "machine_optimizations_list",
         "machine_optimization_get",
         "machine_capacity_review_get",
+        "machine_decommission_candidate_get",
     },
 }
 
@@ -194,10 +198,12 @@ def test_agent_tool_registry_groups_tools_by_category() -> None:
     assert application_category_paths["application_list"] == "applications.catalog"
     assert application_category_paths["application_machines_by_name_list"] == "applications.catalog"
     assert application_category_paths["application_capacity_review_get"] == "applications.capacity"
+    assert application_category_paths["application_decommission_candidates_list"] == "applications.capacity"
     assert application_category_paths["application_optimization_summary_get"] == "applications.optimizations"
     assert {spec.name: spec.category_path for spec in grouped_specs["math"]}["math_calculate"] == "math"
     assert machine_category_paths["machine_list"] == "machines.inventory"
     assert machine_category_paths["machine_capacity_review_get"] == "machines.capacity"
+    assert machine_category_paths["machine_decommission_candidate_get"] == "machines.capacity"
     assert machine_category_paths["machine_flavor_history_list"] == "machines.flavors"
     assert machine_category_paths["machine_metrics_list"] == "machines.metrics"
     assert machine_category_paths["machine_optimization_get"] == "machines.optimizations"
@@ -486,6 +492,93 @@ def test_machine_metric_summary_tool_uses_split_metric_support() -> None:
     assert payload["data"]["peak"] == 90
     assert payload["data"]["first_date"] == "2026-05-17"
     assert payload["data"]["last_date"] == "2026-05-19"
+
+
+def test_machine_decommission_candidate_tool_defaults_to_cpu_window_and_threshold() -> None:
+    """Machine decommission analysis should call the CPU average endpoint with v1 defaults."""
+    app = FastAPI()
+    seen_query: dict[str, str] = {}
+
+    @app.get("/v1/machines/{machine_id}/metrics/average")
+    async def get_machine_metric_average(machine_id: int, request: Request) -> JSONResponse:
+        assert machine_id == 42
+        seen_query.update(dict(request.query_params))
+        return JSONResponse(
+            {
+                "machine": {"id": machine_id, "hostname": "STALE-01"},
+                "metric_type": "cpu",
+                "unit": "percent",
+                "start_date": "2026-05-01",
+                "end_date": "2026-05-30",
+                "sample_count": 0,
+                "average_usage_percent": None,
+                "minimum_usage_percent": None,
+                "peak_usage_percent": None,
+                "threshold_percent": 5,
+                "below_threshold": False,
+                "status": "insufficient_data",
+            }
+        )
+
+    with LiveServer(app) as server:
+        tool = _tool("machine_decommission_candidate_get", server.base_url)
+        payload = asyncio.run(tool.ainvoke({"machine_id": 42}))
+
+    assert payload["status"] == "success"
+    assert seen_query == {"type": "cpu", "window_days": "30", "threshold_percent": "5.0"}
+    assert payload["data"]["candidate"] is False
+    assert payload["data"]["reason"] == "insufficient_data"
+    assert payload["data"]["machine"]["name"] == "STALE-01"
+
+
+def test_application_decommission_candidates_tool_lists_cpu_candidates() -> None:
+    """Application decommission analysis should list CPU candidates through the API."""
+    app = FastAPI()
+    seen_query: dict[str, str] = {}
+
+    @app.get("/v1/applications/{application_id}/machines/metrics/averages")
+    async def list_application_machine_metric_averages(application_id: int, request: Request) -> JSONResponse:
+        assert application_id == 7
+        seen_query.update(dict(request.query_params))
+        return JSONResponse(
+            {
+                "items": [
+                    {
+                        "machine": {"id": 101, "hostname": "CHECKOUT-IDLE-01"},
+                        "metric_type": "cpu",
+                        "unit": "percent",
+                        "start_date": "2026-05-01",
+                        "end_date": "2026-05-30",
+                        "sample_count": 3,
+                        "average_usage_percent": 4.5,
+                        "minimum_usage_percent": 2,
+                        "peak_usage_percent": 6,
+                        "threshold_percent": 5,
+                        "below_threshold": True,
+                        "status": "ok",
+                    }
+                ],
+                "offset": 0,
+                "limit": int(request.query_params["limit"]),
+                "total": 1,
+            }
+        )
+
+    with LiveServer(app) as server:
+        tool = _tool("application_decommission_candidates_list", server.base_url)
+        payload = asyncio.run(tool.ainvoke({"application_id": 7, "page_size": 10}))
+
+    assert payload["status"] == "success"
+    assert seen_query["type"] == "cpu"
+    assert seen_query["window_days"] == "30"
+    assert seen_query["threshold_percent"] == "5.0"
+    assert seen_query["below_threshold_only"].lower() == "true"
+    assert seen_query["offset"] == "0"
+    assert seen_query["limit"] == "10"
+    assert payload["pagination"] == {"cursor": None, "page_size": 10, "total": 1}
+    assert payload["data"]["items"][0]["candidate"] is True
+    assert payload["data"]["items"][0]["reason"] == "average_cpu_below_or_equal_threshold"
+    assert payload["data"]["items"][0]["machine"]["name"] == "CHECKOUT-IDLE-01"
 
 
 def test_agent_tool_calls_emit_observability_metrics(monkeypatch) -> None:

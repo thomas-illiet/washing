@@ -102,12 +102,15 @@ def test_agent_prompt_guides_business_tool_use_without_language_detection() -> N
     assert "latest message" not in prompt
     assert "Resolve ambiguous machine or application identifiers" in prompt
     assert "Prefer capacity review tools" in prompt
+    assert "Prefer decommission candidate tools" in prompt
+    assert "CPU-only" in prompt
     assert "Prefer optimization summary/detail tools" in prompt
     assert "Use math_calculate for exact arithmetic" in prompt
     assert "Do not require an environment" in prompt
     assert "use the machine name/hostname as the" in prompt
     assert "Do not present raw machine ids" in prompt
     assert "Keep raw JSON out of the final answer" in prompt
+    assert "When decommission candidates are involved" in prompt
 
 
 def test_agent_chat_returns_answer_with_controlled_reflection() -> None:

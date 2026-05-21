@@ -24,6 +24,7 @@ MachineOptimizationScopeStatus = Literal[
     "missing_current_capacity",
 ]
 MachineOptimizationScopeAction = Literal["scale_up", "scale_down", "keep", "insufficient_data", "unavailable"]
+MachineMetricAverageStatus = Literal["ok", "insufficient_data"]
 ResourceT = TypeVar("ResourceT")
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -376,6 +377,22 @@ class MachineMetricLatestRead(ApiModel):
     cpu: MachineMetricRead | None = None
     ram: MachineMetricRead | None = None
     disk: MachineMetricRead | None = None
+
+
+class MachineMetricAverageRead(ApiModel):
+    """Average utilization for one machine metric scope over a date window."""
+    machine: MachineRead
+    metric_type: Scope
+    unit: Literal["percent"] = "percent"
+    start_date: date
+    end_date: date
+    sample_count: int
+    average_usage_percent: float | None = None
+    minimum_usage_percent: float | None = None
+    peak_usage_percent: float | None = None
+    threshold_percent: float
+    below_threshold: bool
+    status: MachineMetricAverageStatus
 
 
 class MachineOptimizationResourceRead(ApiModel):

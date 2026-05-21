@@ -7,7 +7,13 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import PaginationParams, get_db
 from app.api.routes.common import get_or_404, paginate_query
-from internal.contracts.http.resources import MachineMetricLatestRead, MachineMetricRead, PaginatedResponse, Scope
+from internal.contracts.http.resources import (
+    MachineMetricAverageRead,
+    MachineMetricLatestRead,
+    MachineMetricRead,
+    PaginatedResponse,
+    Scope,
+)
 from internal.infra.db.models import (
     Machine,
     MachineCPUMetric,
@@ -16,6 +22,7 @@ from internal.infra.db.models import (
     MachineProviderProvisioner,
     MachineRAMMetric,
 )
+from internal.usecases.metrics import calculate_machine_metric_average
 
 
 router = APIRouter(prefix="/machines", tags=["Machine Metrics"])
@@ -89,6 +96,28 @@ def list_machine_metric_history(
     get_or_404(db, Machine, machine_id, "machine not found")
     model, query = _metric_query(metric_type, db, provider_id=provider_id, machine_id=machine_id, start=start, end=end)
     return paginate_query(query, MachineMetricRead, pagination, model.date.desc(), model.id.desc())
+
+
+@router.get("/{machine_id:int}/metrics/average", response_model=MachineMetricAverageRead)
+def get_machine_metric_average(
+    machine_id: int,
+    metric_type: Scope = Query(default="cpu", alias="type"),
+    window_days: int = Query(default=30, ge=1, le=3650),
+    as_of: date | None = None,
+    threshold_percent: float = Query(default=5.0, ge=0, le=100),
+    db: Session = Depends(get_db),
+) -> MachineMetricAverageRead:
+    """Return average utilization for one machine metric scope over a rolling window."""
+    machine = get_or_404(db, Machine, machine_id, "machine not found")
+    average = calculate_machine_metric_average(
+        db,
+        machine,
+        metric_type=metric_type,
+        window_days=window_days,
+        as_of=as_of,
+        threshold_percent=threshold_percent,
+    )
+    return MachineMetricAverageRead.model_validate(average)
 
 
 @router.get("/{machine_id:int}/metrics/latest", response_model=MachineMetricLatestRead)

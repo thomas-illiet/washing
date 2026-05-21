@@ -1,5 +1,6 @@
 """Read-only application API operations."""
 
+from datetime import date
 from typing import Any
 
 from app.agent.capabilities.client import AgentProductAPIClient
@@ -95,6 +96,32 @@ async def list_application_machines(
     return await client.get_json(
         f"/v1/applications/{application_id}/machines",
         {"offset": offset, "limit": limit},
+    )
+
+
+async def list_application_machine_metric_averages(
+    client: AgentProductAPIClient,
+    application_id: int,
+    metric_type: str = "cpu",
+    window_days: int = 30,
+    as_of: date | None = None,
+    threshold_percent: float = 5.0,
+    below_threshold_only: bool = False,
+    offset: int = 0,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Read average metric utilization for application machines."""
+    return await client.get_json(
+        f"/v1/applications/{application_id}/machines/metrics/averages",
+        {
+            "type": metric_type,
+            "window_days": window_days,
+            "as_of": as_of,
+            "threshold_percent": threshold_percent,
+            "below_threshold_only": below_threshold_only,
+            "offset": offset,
+            "limit": limit,
+        },
     )
 
 
