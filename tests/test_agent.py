@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import json
 import socket
 from typing import Any
 
@@ -18,9 +19,21 @@ from app.agent.main import create_app
 class FakeMessage:
     """Minimal LangChain-like message used by agent tests."""
 
-    def __init__(self, content: str, tool_calls: list[dict[str, str]] | None = None) -> None:
+    def __init__(self, content: str, tool_calls: list[dict[str, Any]] | None = None) -> None:
         self.content = content
         self.tool_calls = tool_calls or []
+
+
+class FakeToolMessage:
+    """Minimal LangChain-like tool result message used by agent tests."""
+
+    type = "tool"
+
+    def __init__(self, content: dict[str, Any], *, name: str, tool_call_id: str) -> None:
+        self.content = json.dumps(content)
+        self.name = name
+        self.tool_call_id = tool_call_id
+        self.tool_calls: list[dict[str, Any]] = []
 
 
 class FakeRunner:
@@ -29,7 +42,31 @@ class FakeRunner:
     async def ainvoke(self, _payload: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
         return {
             "messages": [
-                FakeMessage("", [{"name": "machine_capacity_review_get"}]),
+                FakeMessage(
+                    "",
+                    [
+                        {
+                            "id": "call_capacity_1",
+                            "name": "machine_capacity_review_get",
+                            "args": {"machine_id": 42, "token": "secret-token"},
+                        }
+                    ],
+                ),
+                FakeToolMessage(
+                    {
+                        "status": "success",
+                        "message": "Machine capacity review loaded.",
+                        "data": {
+                            "machine_id": 42,
+                            "hostname": "vm-42",
+                            "secret": "hidden-result-secret",
+                        },
+                        "pagination": None,
+                        "error": None,
+                    },
+                    name="machine_capacity_review_get",
+                    tool_call_id="call_capacity_1",
+                ),
                 FakeMessage("La machine peut recuperer 2 CPU."),
             ]
         }
@@ -39,10 +76,84 @@ class FakeRunner:
         _payload: dict[str, Any],
         stream_mode: str | list[str] | None = None,
         config: dict[str, Any] | None = None,
-    ) -> AsyncIterator[tuple[FakeMessage, dict[str, str]]]:
-        yield FakeMessage("", [{"name": "machine_capacity_review_get"}]), {"langgraph_node": "model"}
+    ) -> AsyncIterator[tuple[FakeMessage | FakeToolMessage, dict[str, str]]]:
+        yield FakeMessage(
+            "",
+            [
+                {
+                    "id": "call_capacity_1",
+                    "name": "machine_capacity_review_get",
+                    "args": {"machine_id": 42, "token": "secret-token"},
+                }
+            ],
+        ), {"langgraph_node": "model"}
+        yield FakeToolMessage(
+            {
+                "status": "success",
+                "message": "Machine capacity review loaded.",
+                "data": {
+                    "machine_id": 42,
+                    "hostname": "vm-42",
+                    "secret": "hidden-result-secret",
+                },
+                "pagination": None,
+                "error": None,
+            },
+            name="machine_capacity_review_get",
+            tool_call_id="call_capacity_1",
+        ), {"langgraph_node": "tools"}
         yield FakeMessage("Capacity "), {"langgraph_node": "model"}
         yield FakeMessage("looks good."), {"langgraph_node": "model"}
+
+
+class DuplicateToolRunner(FakeRunner):
+    """Fake runner that calls the same tool twice for trace ordering tests."""
+
+    async def ainvoke(self, _payload: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "messages": [
+                FakeMessage(
+                    "",
+                    [
+                        {
+                            "id": "call_capacity_1",
+                            "name": "machine_capacity_review_get",
+                            "args": {"machine_id": 42},
+                        }
+                    ],
+                ),
+                FakeToolMessage(
+                    {
+                        "status": "success",
+                        "message": "Machine capacity review loaded.",
+                        "data": {"machine_id": 42, "hostname": "vm-42"},
+                    },
+                    name="machine_capacity_review_get",
+                    tool_call_id="call_capacity_1",
+                ),
+                FakeMessage(
+                    "",
+                    [
+                        {
+                            "id": "call_capacity_2",
+                            "name": "machine_capacity_review_get",
+                            "args": {"machine_id": 43},
+                        }
+                    ],
+                ),
+                FakeToolMessage(
+                    {
+                        "status": "failed",
+                        "message": "Machine capacity review failed.",
+                        "data": {},
+                        "error": "resource_not_found",
+                    },
+                    name="machine_capacity_review_get",
+                    tool_call_id="call_capacity_2",
+                ),
+                FakeMessage("One review succeeded and one failed."),
+            ]
+        }
 
 
 class FakeRunnerFactory:
@@ -57,6 +168,16 @@ class FakeRunnerFactory:
         self.authorization = authorization
         await progress("Loaded fake agent tools.")
         return FakeRunner()
+
+
+class DuplicateToolRunnerFactory(FakeRunnerFactory):
+    """Fake factory that returns a duplicate-tool runner."""
+
+    async def create(self, authorization: str | None, progress: ProgressCallback) -> FakeRunner:
+        self.calls += 1
+        self.authorization = authorization
+        await progress("Loaded fake agent tools.")
+        return DuplicateToolRunner()
 
 
 class FailingRunnerFactory:
@@ -128,10 +249,40 @@ def test_agent_chat_returns_answer_with_controlled_reflection() -> None:
     payload = response.json()
     assert payload["status"] == "completed"
     assert payload["message"] == "La machine peut recuperer 2 CPU."
-    assert payload["tool_calls"] == [{"name": "machine_capacity_review_get"}]
+    tool_call = payload["tool_calls"][0]
+    assert tool_call["id"] == "call_capacity_1"
+    assert tool_call["name"] == "machine_capacity_review_get"
+    assert tool_call["category"] == "machines"
+    assert tool_call["category_path"] == "machines.capacity"
+    assert tool_call["arguments"] == {"machine_id": 42, "token": "[redacted]"}
+    assert tool_call["status"] == "success"
+    assert tool_call["message"] == "Machine capacity review loaded."
+    assert tool_call["result_summary"]["data"]["sample"] == {"machine_id": 42, "hostname": "vm-42"}
+    assert "secret-token" not in response.text
+    assert "hidden-result-secret" not in response.text
     assert payload["reflection"][0]["stage"] == "control"
     assert factory.calls == 1
     assert factory.authorization == "Bearer user-token"
+
+
+def test_agent_chat_preserves_duplicate_tool_calls_in_order() -> None:
+    """Repeated calls to the same tool should stay visible as separate trace entries."""
+    client = _client(DuplicateToolRunnerFactory())
+
+    response = client.post(
+        "/agent/chat",
+        json={"messages": [{"role": "user", "content": "Review capacity for machines 42 and 43"}]},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [tool_call["id"] for tool_call in payload["tool_calls"]] == ["call_capacity_1", "call_capacity_2"]
+    assert [tool_call["name"] for tool_call in payload["tool_calls"]] == [
+        "machine_capacity_review_get",
+        "machine_capacity_review_get",
+    ]
+    assert [tool_call["status"] for tool_call in payload["tool_calls"]] == ["success", "failed"]
+    assert payload["tool_calls"][1]["error"] == "resource_not_found"
 
 
 def test_agent_prometheus_endpoint_exposes_http_and_chat_metrics() -> None:
@@ -289,6 +440,11 @@ def test_agent_stream_emits_processing_reflection_tokens_and_final() -> None:
     assert "event: reflection" in body
     assert "event: tool" in body
     assert "machine_capacity_review_get" in body
+    assert '"status": "success"' in body
+    assert '"arguments": {"machine_id": 42, "token": "[redacted]"}' in body
+    assert '"result_summary"' in body
+    assert "secret-token" not in body
+    assert "hidden-result-secret" not in body
     assert "event: token" in body
     assert "Capacity " in body
     assert "looks good." in body

@@ -64,7 +64,24 @@ Only `user` and `assistant` messages are accepted. Server-side memory is intenti
 {
   "status": "completed",
   "message": "Final assistant answer.",
-  "tool_calls": [{"name": "machine_capacity_review_get"}],
+  "tool_calls": [
+    {
+      "id": "call_capacity_1",
+      "name": "machine_capacity_review_get",
+      "category": "machines",
+      "category_path": "machines.capacity",
+      "arguments": {"machine_id": 42},
+      "status": "success",
+      "message": "Machine capacity review loaded.",
+      "result_summary": {
+        "data": {
+          "keys": ["machine_id", "hostname"],
+          "sample": {"machine_id": 42, "hostname": "vm-42"}
+        }
+      },
+      "error": null
+    }
+  ],
   "processing": ["Received agent request.", "Loading Washing Machine agent tools."],
   "reflection": [
     {
@@ -86,7 +103,7 @@ Only `user` and `assistant` messages are accepted. Server-side memory is intenti
 | --- | --- |
 | `processing` | Short status text suitable for UI processing state. |
 | `reflection` | Controlled audit/control note. |
-| `tool` | Reserved for public tool-use notifications. |
+| `tool` | Public tool-use notification with sanitized arguments and result summary. |
 | `token` | Assistant text fragment. |
 | `final` | Final `AgentChatResponse` payload. |
 | `error` | Safe error payload. |
@@ -96,6 +113,9 @@ Example frame:
 ```text
 event: processing
 data: {"message":"Preparing LangChain agent."}
+
+event: tool
+data: {"id":"call_capacity_1","name":"machine_capacity_review_get","arguments":{"machine_id":42},"status":"success","result_summary":{"data":{"sample":{"machine_id":42,"hostname":"vm-42"}}}}
 ```
 
 ## Control and Reflection
@@ -105,7 +125,7 @@ The service adds control around the LangChain agent:
 - read-only intent preflight for explicit write/sync/execution requests
 - bounded message count and message length guardrails
 - controlled reflection notes for accepted/refused intent and final checks
-- tool-call collection from LangChain messages when available
+- ordered tool-call collection from LangChain messages, including duplicate tool names when called more than once
 - agent-owned read-only tools with stable `status/message/data/pagination/error` envelopes
 - safe failure responses that do not expose secrets or stack traces
 - explicit failure warning prefixes such as `llm_client_error:*`, `llm_provider_error:*`, `network_error:*`, and `agent_runtime_error:*`

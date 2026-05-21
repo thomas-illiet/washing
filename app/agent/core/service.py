@@ -165,10 +165,10 @@ class AgentService:
                 stream_mode="messages",
                 config={"recursion_limit": self._settings.agent_recursion_limit},
             ):
-                tool_count = len(trace.tool_calls)
+                tool_snapshots = self._tool_snapshots(trace)
                 extract_trace_from_stream_chunk(chunk, trace)
-                for tool_call in trace.tool_calls[tool_count:]:
-                    yield agent_event("tool", tool_call.model_dump())
+                for tool_call in self._changed_tool_payloads(tool_snapshots, trace):
+                    yield agent_event("tool", tool_call)
 
                 text = text_from_stream_chunk(chunk)
                 if text:
@@ -275,3 +275,14 @@ class AgentService:
         if request is None:
             return None
         return request.headers.get("authorization")
+
+    def _tool_snapshots(self, trace: AgentTrace) -> list[dict[str, object]]:
+        return [tool_call.model_dump(mode="json") for tool_call in trace.tool_calls]
+
+    def _changed_tool_payloads(
+        self,
+        before: list[dict[str, object]],
+        trace: AgentTrace,
+    ) -> list[dict[str, object]]:
+        after = self._tool_snapshots(trace)
+        return [payload for index, payload in enumerate(after) if index >= len(before) or payload != before[index]]

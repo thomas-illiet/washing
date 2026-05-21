@@ -42,7 +42,15 @@ class AgentChatRequest(AgentModel):
 class AgentToolCall(AgentModel):
     """A bounded public view of one tool the agent used."""
 
+    id: str | None = None
     name: str
+    category: str | None = None
+    category_path: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["requested", "success", "failed", "unknown"] = "requested"
+    message: str | None = None
+    result_summary: dict[str, Any] = Field(default_factory=dict)
+    error: str | None = None
 
 
 class AgentReflection(AgentModel):

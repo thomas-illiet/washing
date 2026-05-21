@@ -73,6 +73,8 @@ version: 1.0.0
 requirements: httpx
 """
 
+import hashlib
+import html
 import json
 
 import httpx
@@ -96,6 +98,10 @@ class Pipe:
         INCLUDE_REFLECTION: bool = Field(
             default=False,
             description="Ask the agent to include bounded reflection/audit notes in the final payload.",
+        )
+        INCLUDE_TOOL_DETAILS: bool = Field(
+            default=True,
+            description="Render OpenWebUI tool-call detail blocks with sanitized arguments and result summaries.",
         )
         REQUEST_TIMEOUT_SECONDS: float = Field(
             default=120.0,
@@ -159,7 +165,7 @@ class Pipe:
 
         if payload.get("status") != "completed":
             return self._format_agent_failure(payload)
-        return payload.get("message") or "The Washing Machine agent returned no answer."
+        return self._format_agent_success(payload)
 
     async def _stream_agent(self, messages: list[dict[str, str]], __event_emitter__=None):
         emitted_answer = False
@@ -192,6 +198,17 @@ class Pipe:
                     elif event == "token":
                         emitted_answer = True
                         yield payload.get("text", "")
+                    elif event == "tool":
+                        if payload.get("status") == "requested":
+                            await self._emit_status(
+                                __event_emitter__,
+                                f"Using tool {payload.get('name') or 'unknown_tool'}.",
+                                done=False,
+                            )
+                        else:
+                            details = self._format_tool_details(payload)
+                            if details:
+                                yield details
                     elif event == "error":
                         await self._emit_status(__event_emitter__, "Washing Machine agent failed.", done=True)
                         yield f"\n\n{self._format_agent_failure(payload)}"
@@ -203,6 +220,45 @@ class Pipe:
                         yield payload.get("message", "")
                     elif event == "final":
                         await self._emit_status(__event_emitter__, "Washing Machine agent completed.", done=True)
+
+    def _format_agent_success(self, payload: dict) -> str:
+        message = payload.get("message") or "The Washing Machine agent returned no answer."
+        tool_details = "".join(
+            self._format_tool_details(tool_call)
+            for tool_call in payload.get("tool_calls") or []
+        )
+        return f"{tool_details}{message}" if tool_details else message
+
+    def _format_tool_details(self, payload: dict) -> str:
+        if not self.valves.INCLUDE_TOOL_DETAILS or payload.get("status") == "requested":
+            return ""
+
+        name = str(payload.get("name") or "unknown_tool")
+        arguments = payload.get("arguments") or {}
+        result = {
+            key: payload.get(key)
+            for key in ("status", "message", "result_summary", "error")
+            if payload.get(key) not in (None, {}, [])
+        }
+        call_id = str(payload.get("id") or self._stable_tool_id(payload))
+
+        return (
+            f'<details type="tool_calls" done="true" '
+            f'id="{html.escape(call_id, quote=True)}" '
+            f'name="{html.escape(name, quote=True)}" '
+            f'arguments="{html.escape(self._json(arguments), quote=True)}">\n'
+            f"<summary>Tool Executed</summary>\n"
+            f"{html.escape(self._json(result))}\n"
+            f"</details>\n"
+        )
+
+    def _stable_tool_id(self, payload: dict) -> str:
+        name = str(payload.get("name") or "unknown_tool")
+        digest = hashlib.sha1(self._json(payload).encode("utf-8")).hexdigest()[:12]
+        return f"{name}-{digest}"
+
+    def _json(self, value) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
     def _format_agent_failure(self, payload: dict) -> str:
         warnings = ", ".join(payload.get("warnings") or [])
@@ -253,6 +309,7 @@ After saving:
 4. Keep `STREAMING=true` for the best user experience.
 5. Keep `INCLUDE_REFLECTION=false` for normal users.
 6. Keep `INCLUDE_PROCESSING=true` if you want OpenWebUI status updates while the agent works.
+7. Keep `INCLUDE_TOOL_DETAILS=true` if you want expandable tool-use blocks in the assistant message.
 
 Recommended values:
 
@@ -262,6 +319,7 @@ Recommended values:
 | `STREAMING` | `true` | `true` |
 | `INCLUDE_PROCESSING` | `true` | `true` |
 | `INCLUDE_REFLECTION` | `false` | `false` |
+| `INCLUDE_TOOL_DETAILS` | `true` | `true` |
 
 ### 6. Select the agent in chat
 
@@ -294,6 +352,7 @@ Run these checks in OpenWebUI:
 - The agent does not validate OIDC in v1. Put authentication in OpenWebUI, a reverse proxy, or another upstream layer.
 - If the Washing Machine API requires a user token, configure that at the upstream layer before the request reaches the agent.
 - Keep `INCLUDE_REFLECTION=false` for normal users; enable it only for debugging.
+- Keep `INCLUDE_TOOL_DETAILS=true` for audit/debug visibility without exposing raw chain-of-thought.
 
 ## Target Architecture
 
@@ -382,7 +441,24 @@ Accepted roles are `user` and `assistant`.
 {
   "status": "completed",
   "message": "Final assistant answer.",
-  "tool_calls": [{"name": "machine_capacity_review_get"}],
+  "tool_calls": [
+    {
+      "id": "call_capacity_1",
+      "name": "machine_capacity_review_get",
+      "category": "machines",
+      "category_path": "machines.capacity",
+      "arguments": {"machine_id": 42},
+      "status": "success",
+      "message": "Machine capacity review loaded.",
+      "result_summary": {
+        "data": {
+          "keys": ["machine_id", "hostname"],
+          "sample": {"machine_id": 42, "hostname": "vm-42"}
+        }
+      },
+      "error": null
+    }
+  ],
   "processing": ["Received agent request."],
   "reflection": [
     {
@@ -394,7 +470,7 @@ Accepted roles are `user` and `assistant`.
 }
 ```
 
-OpenWebUI should display `message` as the assistant answer. `processing`, `reflection`, `tool_calls`, and `warnings` can be displayed in debug/status panels if useful.
+OpenWebUI should display `message` as the assistant answer. The adapter can render each `tool_calls` item as a native `<details type="tool_calls">` block. The trace is a bounded audit view of tool use, not hidden chain-of-thought.
 
 ## Streaming Response
 
@@ -404,7 +480,7 @@ OpenWebUI should display `message` as the assistant answer. `processing`, `refle
 | --- | --- |
 | `processing` | Show a short processing status |
 | `reflection` | Optional debug/audit note |
-| `tool` | Optional tool-use marker |
+| `tool` | Render a sanitized tool-use detail block |
 | `token` | Append token text to the assistant message |
 | `final` | Final response payload |
 | `error` | Show a safe error message |
@@ -414,6 +490,9 @@ Example frames:
 ```text
 event: processing
 data: {"message":"Preparing LangChain agent."}
+
+event: tool
+data: {"id":"call_capacity_1","name":"machine_capacity_review_get","category":"machines","category_path":"machines.capacity","arguments":{"machine_id":42},"status":"success","message":"Machine capacity review loaded.","result_summary":{"data":{"sample":{"machine_id":42,"hostname":"vm-42"}}},"error":null}
 
 event: token
 data: {"text":"The machine is oversized."}
@@ -433,7 +512,7 @@ The OpenWebUI adapter should:
 - call `/agent/chat/stream` when streaming is enabled
 - call `/agent/chat` when streaming is not available
 - forward `Authorization` only if OpenWebUI or an upstream layer intentionally provides one
-- return only the agent answer text to normal chat users
+- return the agent answer text, optionally preceded by sanitized native tool detail blocks
 
 The adapter should not:
 
