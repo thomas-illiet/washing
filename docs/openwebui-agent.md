@@ -246,7 +246,9 @@ class Pipe:
             f'<details type="tool_calls" done="true" '
             f'id="{html.escape(call_id, quote=True)}" '
             f'name="{html.escape(name, quote=True)}" '
-            f'arguments="{html.escape(self._json(arguments), quote=True)}">\n'
+            f'arguments="{html.escape(self._json(arguments), quote=True)}" '
+            f'result="{html.escape(self._json(result), quote=True)}" '
+            f'files="" embeds="">\n'
             f"<summary>Tool Executed</summary>\n"
             f"{html.escape(self._json(result))}\n"
             f"</details>\n"
