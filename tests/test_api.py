@@ -145,6 +145,8 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     tag_descriptions = {tag["name"]: tag.get("description") for tag in body["tags"]}
     tags = [tag["name"] for tag in body["tags"]]
     assert "name" not in schemas["PlatformUpdate"]["properties"]
+    assert "PlatformResourcePricesRead" in schemas
+    assert "PlatformResourcePricesUpdate" in schemas
     assert "PlatformSummaryRead" in schemas
     assert "ApplicationDimensionListRead" in schemas
     assert "ApplicationStatsRead" in schemas
@@ -246,8 +248,10 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "/v1/worker/tasks" in paths
     assert "/v1/worker/tasks/{task_id}" in paths
     assert "/v1/utilities/version" in paths
-    assert "/v1/utilities/resource-prices" in paths
-    assert paths["/v1/utilities/resource-prices"]["get"]["tags"] == ["Utilities"]
+    assert "/v1/utilities/resource-prices" not in paths
+    assert "/v1/platforms/{platform_id}/resource-prices" in paths
+    assert paths["/v1/platforms/{platform_id}/resource-prices"]["get"]["tags"] == ["Platforms"]
+    assert paths["/v1/platforms/{platform_id}/resource-prices"]["patch"]["tags"] == ["Platforms"]
     assert "Health" not in tags
     assert tags == list(EXPECTED_OPENAPI_TAG_DESCRIPTIONS)
     assert tag_descriptions == EXPECTED_OPENAPI_TAG_DESCRIPTIONS
@@ -295,9 +299,12 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert paths["/v1/applications/{application_id}/optimizations"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/applications/{application_id}/optimizations/summary"]["get"]["tags"] == ["Applications"]
     assert paths["/v1/utilities/version"]["get"]["tags"] == ["Utilities"]
-    assert paths["/v1/utilities/resource-prices"]["get"]["tags"] == ["Utilities"]
+    assert paths["/v1/platforms/{platform_id}/resource-prices"]["get"]["tags"] == ["Platforms"]
     assert _response_schema_name(paths["/v1/utilities/version"]["get"]) == "ProductVersionRead"
-    assert _response_schema_name(paths["/v1/utilities/resource-prices"]["get"]) == "ResourcePricesRead"
+    assert (
+        _response_schema_name(paths["/v1/platforms/{platform_id}/resource-prices"]["get"])
+        == "PlatformResourcePricesRead"
+    )
     assert {param["name"] for param in paths["/v1/applications/sync"]["post"]["parameters"]} == {"type"}
     sync_responses = paths["/v1/applications/sync"]["post"]["responses"]
     assert "202" in sync_responses
@@ -372,38 +379,52 @@ def test_openapi_json_remains_available(client: TestClient) -> None:
     assert "202" in paths["/v1/applications/{application_id}/metrics/sync"]["post"]["responses"]
 
 
-def test_resource_prices_returns_configured_values(client: TestClient, monkeypatch) -> None:
-    """The utilities API should expose configured resource unit prices."""
-    monkeypatch.setenv("RESOURCE_CPU_CORE_PRICE", "12.5")
-    monkeypatch.setenv("RESOURCE_RAM_GB_PRICE", "3.25")
-    monkeypatch.setenv("RESOURCE_DISK_GB_PRICE", "0.08")
-    get_settings.cache_clear()
+def test_platform_resource_prices_default_to_zero_and_can_be_patched(client: TestClient) -> None:
+    """Platform resource prices should be stored per platform."""
+    platform = client.post("/v1/platforms", json={"name": "Priced Platform"}).json()
 
-    response = client.get("/v1/utilities/resource-prices")
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "cpu_core_price": 12.5,
-        "ram_gb_price": 3.25,
-        "disk_gb_price": 0.08,
-    }
-
-
-def test_resource_prices_returns_zero_values(client: TestClient, monkeypatch) -> None:
-    """The utilities API should return configured zero resource prices."""
-    monkeypatch.setenv("RESOURCE_CPU_CORE_PRICE", "0")
-    monkeypatch.setenv("RESOURCE_RAM_GB_PRICE", "0")
-    monkeypatch.setenv("RESOURCE_DISK_GB_PRICE", "0")
-    get_settings.cache_clear()
-
-    response = client.get("/v1/utilities/resource-prices")
-
-    assert response.status_code == 200
-    assert response.json() == {
+    default_prices = client.get(f"/v1/platforms/{platform['id']}/resource-prices")
+    assert default_prices.status_code == 200
+    assert default_prices.json() == {
+        "platform_id": platform["id"],
         "cpu_core_price": 0.0,
         "ram_gb_price": 0.0,
         "disk_gb_price": 0.0,
     }
+
+    patched = client.patch(
+        f"/v1/platforms/{platform['id']}/resource-prices",
+        json={"cpu_core_price": 12.5, "ram_gb_price": 3.25},
+    )
+    assert patched.status_code == 200
+    assert patched.json() == {
+        "platform_id": platform["id"],
+        "cpu_core_price": 12.5,
+        "ram_gb_price": 3.25,
+        "disk_gb_price": 0.0,
+    }
+
+    reloaded = client.get(f"/v1/platforms/{platform['id']}/resource-prices")
+    assert reloaded.status_code == 200
+    assert reloaded.json() == patched.json()
+
+
+def test_platform_resource_prices_reject_negative_values(client: TestClient) -> None:
+    """Platform resource prices should reject negative unit prices."""
+    platform = client.post("/v1/platforms", json={"name": "Negative Price Platform"}).json()
+
+    response = client.patch(
+        f"/v1/platforms/{platform['id']}/resource-prices",
+        json={"disk_gb_price": -0.01},
+    )
+
+    assert response.status_code == 422
+
+
+def test_platform_resource_prices_return_404_for_missing_platform(client: TestClient) -> None:
+    """Platform resource price routes should require an existing platform."""
+    assert client.get("/v1/platforms/9999/resource-prices").status_code == 404
+    assert client.patch("/v1/platforms/9999/resource-prices", json={"cpu_core_price": 1}).status_code == 404
 
 
 def test_product_version_endpoint_reads_version_json(

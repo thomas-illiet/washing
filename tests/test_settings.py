@@ -58,34 +58,6 @@ def test_api_log_level_rejects_unknown_values(monkeypatch: pytest.MonkeyPatch) -
         Settings(_env_file=None)
 
 
-def test_resource_prices_are_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Resource unit prices should be configurable from environment variables."""
-    monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
-    monkeypatch.setenv("RESOURCE_CPU_CORE_PRICE", "12.5")
-    monkeypatch.setenv("RESOURCE_RAM_GB_PRICE", "3.25")
-    monkeypatch.setenv("RESOURCE_DISK_GB_PRICE", "0.08")
-
-    settings = Settings(_env_file=None)
-
-    assert settings.resource_cpu_core_price == 12.5
-    assert settings.resource_ram_gb_price == 3.25
-    assert settings.resource_disk_gb_price == 0.08
-
-
-def test_resource_prices_default_to_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Resource unit prices should default to zero when not configured."""
-    monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
-    monkeypatch.delenv("RESOURCE_CPU_CORE_PRICE", raising=False)
-    monkeypatch.delenv("RESOURCE_RAM_GB_PRICE", raising=False)
-    monkeypatch.delenv("RESOURCE_DISK_GB_PRICE", raising=False)
-
-    settings = Settings(_env_file=None)
-
-    assert settings.resource_cpu_core_price == 0
-    assert settings.resource_ram_gb_price == 0
-    assert settings.resource_disk_gb_price == 0
-
-
 def test_agent_observability_settings_are_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
     """Agent log level and Prometheus route should be configurable."""
     monkeypatch.setenv("AGENT_LOG_LEVEL", "debug")
@@ -113,15 +85,6 @@ def test_agent_prometheus_path_must_be_absolute(monkeypatch: pytest.MonkeyPatch)
 
     with pytest.raises(ValidationError):
         AgentSettings(_env_file=None)
-
-
-def test_resource_prices_must_not_be_negative(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Resource unit prices should reject negative values."""
-    monkeypatch.setenv("DATABASE_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
-    monkeypatch.setenv("RESOURCE_CPU_CORE_PRICE", "-1")
-
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None)
 
 
 def test_oidc_settings_require_an_issuer_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:

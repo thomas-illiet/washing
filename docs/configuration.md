@@ -17,9 +17,6 @@ This page documents the main environment variables used by the application and t
 | `APP_NAME` | `Washing Machine` | API | Displayed in Swagger and app metadata. |
 | `APP_ENV` | `prod` | API | `dev` exposes mock connector routes. |
 | `API_LOG_LEVEL` | `INFO` | API | API application log level: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. |
-| `RESOURCE_CPU_CORE_PRICE` | `0` | API | Unit price for one CPU core exposed by `/v1/utilities/resource-prices`. |
-| `RESOURCE_RAM_GB_PRICE` | `0` | API | Unit price for one GB of RAM exposed by `/v1/utilities/resource-prices`. |
-| `RESOURCE_DISK_GB_PRICE` | `0` | API | Unit price for one GB of disk exposed by `/v1/utilities/resource-prices`. |
 | `DATABASE_URL` | `postgresql+psycopg://postgres:postgres@db:5432/washing_machine` | API, worker, beat, migrations | Shared Postgres database used by the app and local Keycloak. |
 | `DATABASE_SCHEMA` | `app` | API, worker, beat, migrations | PostgreSQL schema selected for application tables and Alembic state. |
 | `DATABASE_ENCRYPTION_KEY` | required | API, worker, beat | Fernet key used for encrypted connector config at rest. |

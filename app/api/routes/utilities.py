@@ -6,8 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, status
 from pydantic import ValidationError
 
-from internal.contracts.http.resources import ProductVersionRead, ResourcePricesRead
-from internal.infra.config.settings import get_settings
+from internal.contracts.http.resources import ProductVersionRead
 
 
 PRODUCT_VERSION_UNAVAILABLE_DETAIL = "product version metadata unavailable"
@@ -28,14 +27,3 @@ def product_version() -> ProductVersionRead:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=PRODUCT_VERSION_UNAVAILABLE_DETAIL,
         ) from exc
-
-
-@router.get("/resource-prices", response_model=ResourcePricesRead)
-def resource_prices() -> ResourcePricesRead:
-    """Return configured unit prices for CPU, RAM, and disk resources."""
-    settings = get_settings()
-    return ResourcePricesRead(
-        cpu_core_price=settings.resource_cpu_core_price,
-        ram_gb_price=settings.resource_ram_gb_price,
-        disk_gb_price=settings.resource_disk_gb_price,
-    )

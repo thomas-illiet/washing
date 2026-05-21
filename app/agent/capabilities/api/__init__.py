@@ -22,5 +22,5 @@ from app.agent.capabilities.api.machines import (
     list_machine_optimizations,
     list_machines,
 )
-from app.agent.capabilities.api.metadata import get_product_version, get_resource_prices
-from app.agent.capabilities.api.platforms import get_platform, list_platforms
+from app.agent.capabilities.api.metadata import get_product_version
+from app.agent.capabilities.api.platforms import get_platform, get_platform_resource_prices, list_platforms

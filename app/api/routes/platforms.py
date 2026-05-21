@@ -10,6 +10,8 @@ from internal.contracts.http.resources import (
     PaginatedResponse,
     PlatformCreate,
     PlatformRead,
+    PlatformResourcePricesRead,
+    PlatformResourcePricesUpdate,
     PlatformSummaryRead,
     PlatformUpdate,
 )
@@ -43,6 +45,37 @@ def list_platforms(
 def get_platform(platform_id: int, db: Session = Depends(get_db)) -> Platform:
     """Return one platform by id."""
     return get_or_404(db, Platform, platform_id, "platform not found")
+
+
+def _platform_resource_prices(platform: Platform) -> PlatformResourcePricesRead:
+    """Build the public resource price payload for one platform."""
+    return PlatformResourcePricesRead(
+        platform_id=platform.id,
+        cpu_core_price=platform.cpu_core_price,
+        ram_gb_price=platform.ram_gb_price,
+        disk_gb_price=platform.disk_gb_price,
+    )
+
+
+@router.get("/{platform_id}/resource-prices", response_model=PlatformResourcePricesRead)
+def get_platform_resource_prices(platform_id: int, db: Session = Depends(get_db)) -> PlatformResourcePricesRead:
+    """Return configured resource prices for one platform."""
+    platform = get_or_404(db, Platform, platform_id, "platform not found")
+    return _platform_resource_prices(platform)
+
+
+@router.patch("/{platform_id}/resource-prices", response_model=PlatformResourcePricesRead)
+def update_platform_resource_prices(
+    platform_id: int,
+    payload: PlatformResourcePricesUpdate,
+    db: Session = Depends(get_db),
+) -> PlatformResourcePricesRead:
+    """Patch configured resource prices for one platform."""
+    platform = get_or_404(db, Platform, platform_id, "platform not found")
+    apply_patch(platform, payload.model_dump(exclude_unset=True))
+    db.commit()
+    db.refresh(platform)
+    return _platform_resource_prices(platform)
 
 
 @router.get("/{platform_id}/summary", response_model=PlatformSummaryRead)

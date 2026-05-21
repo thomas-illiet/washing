@@ -93,10 +93,12 @@ def test_clean_initial_migration_creates_current_schema_on_sqlite(tmp_path: Path
     connection = sqlite3.connect(database_path)
     try:
         machine_columns = [row[1] for row in connection.execute("PRAGMA table_info(machines)")]
+        platform_columns = [row[1] for row in connection.execute("PRAGMA table_info(platforms)")]
         provider_columns = [row[1] for row in connection.execute("PRAGMA table_info(machine_providers)")]
         flavor_columns = [row[1] for row in connection.execute("PRAGMA table_info(machine_flavor_history)")]
         optimization_columns = [row[1] for row in connection.execute("PRAGMA table_info(machine_optimizations)")]
 
+        assert {"cpu_core_price", "ram_gb_price", "disk_gb_price"} <= set(platform_columns)
         assert "application" in machine_columns
         assert "application_id" not in machine_columns
         assert {"ram_mb", "disk_mb"} <= set(machine_columns)

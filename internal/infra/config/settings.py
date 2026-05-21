@@ -17,9 +17,6 @@ class Settings(BaseSettings):
     app_name: str = "Washing Machine"
     app_env: Literal["dev", "test", "prod"] = "prod"
     api_log_level: str = "INFO"
-    resource_cpu_core_price: float = 0.0
-    resource_ram_gb_price: float = 0.0
-    resource_disk_gb_price: float = 0.0
     database_url: str = "postgresql+psycopg://postgres:postgres@db:5432/washing_machine"
     database_schema: str = "app"
     celery_broker_url: str = "redis://redis:6379/0"
@@ -77,14 +74,6 @@ class Settings(BaseSettings):
         """Require positive optimization windows and capacity bounds."""
         if value <= 0:
             raise ValueError("optimization settings must be greater than 0")
-        return value
-
-    @field_validator("resource_cpu_core_price", "resource_ram_gb_price", "resource_disk_gb_price")
-    @classmethod
-    def validate_non_negative_resource_price(cls, value: float) -> float:
-        """Require resource prices to stay zero or positive."""
-        if value < 0:
-            raise ValueError("resource prices must be greater than or equal to 0")
         return value
 
     @field_validator("flavor_optimization_min_ram_mb", "flavor_optimization_max_ram_mb")

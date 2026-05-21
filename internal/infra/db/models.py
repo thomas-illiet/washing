@@ -22,6 +22,9 @@ class Platform(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     description: Mapped[str | None] = mapped_column(Text)
+    cpu_core_price: Mapped[float] = mapped_column(Float, default=0.0, server_default="0", nullable=False)
+    ram_gb_price: Mapped[float] = mapped_column(Float, default=0.0, server_default="0", nullable=False)
+    disk_gb_price: Mapped[float] = mapped_column(Float, default=0.0, server_default="0", nullable=False)
     extra: Mapped[JsonDict] = mapped_column(JSONType, default=dict, nullable=False)
 
     machines: Mapped[list["Machine"]] = relationship(back_populates="platform", cascade="all, delete-orphan")

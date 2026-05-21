@@ -23,8 +23,8 @@ from app.agent.main import create_app as create_agent_app
 EXPECTED_AGENT_TOOL_NAMES = {
     "platform_list",
     "platform_get",
+    "platform_resource_prices_get",
     "product_version_get",
-    "resource_prices_get",
     "math_calculate",
     "application_list",
     "application_search",
@@ -70,12 +70,10 @@ EXPECTED_AGENT_TOOL_CATEGORIES = {
     "metadata": {
         "product_version_get",
     },
-    "utilities": {
-        "resource_prices_get",
-    },
     "platforms": {
         "platform_list",
         "platform_get",
+        "platform_resource_prices_get",
     },
     "math": {
         "math_calculate",
@@ -237,13 +235,13 @@ def test_langchain_tools_include_category_metadata() -> None:
         "category_path": "math",
     }
 
-    resource_prices_tool = _tool("resource_prices_get", "http://api.test")
-    assert resource_prices_tool.tags is not None
-    assert "category:utilities" in resource_prices_tool.tags
-    assert resource_prices_tool.metadata == {
-        "category": "utilities",
+    platform_resource_prices_tool = _tool("platform_resource_prices_get", "http://api.test")
+    assert platform_resource_prices_tool.tags is not None
+    assert "category:platforms" in platform_resource_prices_tool.tags
+    assert platform_resource_prices_tool.metadata == {
+        "category": "platforms",
         "subcategory": None,
-        "category_path": "utilities",
+        "category_path": "platforms",
     }
 
 
@@ -338,24 +336,26 @@ def test_agent_tool_forwards_authorization_and_wraps_paginated_response() -> Non
     assert payload["error"] is None
 
 
-def test_resource_prices_tool_calls_utilities_endpoint() -> None:
-    """The resource prices tool should call the product API utilities endpoint."""
+def test_platform_resource_prices_tool_calls_platform_endpoint() -> None:
+    """The platform resource prices tool should call the platform API endpoint."""
     app = FastAPI()
     seen_authorization: list[str | None] = []
 
-    @app.get("/v1/utilities/resource-prices")
-    async def resource_prices(request: Request) -> JSONResponse:
+    @app.get("/v1/platforms/{platform_id}/resource-prices")
+    async def resource_prices(platform_id: int, request: Request) -> JSONResponse:
         seen_authorization.append(request.headers.get("authorization"))
-        return JSONResponse({"cpu_core_price": 12.5, "ram_gb_price": 3.25, "disk_gb_price": 0.08})
+        return JSONResponse(
+            {"platform_id": platform_id, "cpu_core_price": 12.5, "ram_gb_price": 3.25, "disk_gb_price": 0.08}
+        )
 
     with LiveServer(app) as server:
-        tool = _tool("resource_prices_get", server.base_url, authorization="Bearer user-token")
-        payload = asyncio.run(tool.ainvoke({}))
+        tool = _tool("platform_resource_prices_get", server.base_url, authorization="Bearer user-token")
+        payload = asyncio.run(tool.ainvoke({"platform_id": 7}))
 
     assert seen_authorization == ["Bearer user-token"]
     assert payload["status"] == "success"
-    assert payload["message"] == "Resource prices loaded."
-    assert payload["data"] == {"cpu_core_price": 12.5, "ram_gb_price": 3.25, "disk_gb_price": 0.08}
+    assert payload["message"] == "Platform resource prices loaded."
+    assert payload["data"] == {"platform_id": 7, "cpu_core_price": 12.5, "ram_gb_price": 3.25, "disk_gb_price": 0.08}
     assert payload["pagination"] is None
     assert payload["error"] is None
 

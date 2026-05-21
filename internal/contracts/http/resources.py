@@ -53,13 +53,6 @@ class ProductVersionRead(ApiModel):
     version_number: str
 
 
-class ResourcePricesRead(ApiModel):
-    """Configured unit prices for infrastructure resources."""
-    cpu_core_price: float
-    ram_gb_price: float
-    disk_gb_price: float
-
-
 # Platform and application resources.
 class PlatformCreate(ApiModel):
     """Payload used to create a platform."""
@@ -79,6 +72,21 @@ class PlatformRead(PlatformCreate):
     id: int
     created_at: datetime
     updated_at: datetime
+
+
+class PlatformResourcePricesRead(ApiModel):
+    """Configured unit prices for one platform."""
+    platform_id: int
+    cpu_core_price: float = Field(ge=0)
+    ram_gb_price: float = Field(ge=0)
+    disk_gb_price: float = Field(ge=0)
+
+
+class PlatformResourcePricesUpdate(ApiModel):
+    """Patch payload for one platform's resource prices."""
+    cpu_core_price: float | None = Field(default=None, ge=0)
+    ram_gb_price: float | None = Field(default=None, ge=0)
+    disk_gb_price: float | None = Field(default=None, ge=0)
 
 
 class PlatformSummaryRead(ApiModel):

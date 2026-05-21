@@ -9,9 +9,9 @@ from app.agent.config import AgentSettings
 from app.agent.capabilities.context import AgentCapabilityContext
 from app.agent.capabilities.specs import AgentCapabilitySpec
 from app.agent.capabilities.metadata.product_version_get import SPEC as PRODUCT_VERSION_GET_SPEC
-from app.agent.capabilities.utilities.resource_prices_get import SPEC as RESOURCE_PRICES_GET_SPEC
 from app.agent.capabilities.platforms.platform_list import SPEC as PLATFORM_LIST_SPEC
 from app.agent.capabilities.platforms.platform_get import SPEC as PLATFORM_GET_SPEC
+from app.agent.capabilities.platforms.platform_resource_prices_get import SPEC as PLATFORM_RESOURCE_PRICES_GET_SPEC
 from app.agent.capabilities.math.math_calculate import SPEC as MATH_CALCULATE_SPEC
 from app.agent.capabilities.applications.catalog.application_list import SPEC as APPLICATION_LIST_SPEC
 from app.agent.capabilities.applications.catalog.application_search import SPEC as APPLICATION_SEARCH_SPEC
@@ -60,9 +60,9 @@ def agent_tool_specs() -> list[AgentCapabilitySpec]:
     """Return every internal agent capability spec in a stable order."""
     return [
         PRODUCT_VERSION_GET_SPEC,
-        RESOURCE_PRICES_GET_SPEC,
         PLATFORM_LIST_SPEC,
         PLATFORM_GET_SPEC,
+        PLATFORM_RESOURCE_PRICES_GET_SPEC,
         MATH_CALCULATE_SPEC,
         APPLICATION_LIST_SPEC,
         APPLICATION_SEARCH_SPEC,
